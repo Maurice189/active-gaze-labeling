@@ -34,8 +34,10 @@ state_features = None
 def normalize_embedding(embedding):
     return (embedding-embedding.min())/(embedding.max()-embedding.min())
 
-def getUnlabeledChunk(chunk_size=100, root_dir = 'C:\\Users\\kochme\\Projects\\active-gaze-labeling\\frontend\\svelte-flask-example-master\\client\\public\\static'):
-    all_files = list(glob.glob(os.path.join(root_dir, 'thumbnails', '*.png')))
+
+def getUnlabeledChunk(chunk_size=100):
+    thumbnail_dir = FRONTEND_DIR / 'public' / 'static' / 'thumbnails'
+    all_files = [str(p) for p in thumbnail_dir.glob('*.png')]
     remaining_files = set(all_files).difference(state_files)
     return list(remaining_files)[:chunk_size]
 
@@ -246,7 +248,8 @@ def requestLoadChunk(size):
 
 @app.route("/thumbnails/<path:path>")
 def thumbnail(path):
-    return send_from_directory('client/public/static/thumbnails', path)
+    thumbnail_dir = FRONTEND_DIR / 'public' / 'static' / 'thumbnails'
+    return send_from_directory(thumbnail_dir, path)
 
 
 if __name__ == "__main__":
