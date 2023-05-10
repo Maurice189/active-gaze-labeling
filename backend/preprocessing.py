@@ -1,17 +1,37 @@
 import numpy as np
-import Img2Vec
 import argparse
-from umap import UMAP
-from PIL import Image
+import utils
+import pickle
+
 from tqdm import tqdm
+from pathlib import Path
 
 
-def feature_extraction(files):
-    descriptor = Img2Vec.DeepImageDescriptor()
-    features = []
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--dataset_dir', type=Path, required=True)
+    parser.add_argument('--out_dir', type=Path, default=Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public'))
+    parser.add_argument('--crop_sizes', type=int, nargs='+', required=True)
+    parser.add_argument('--gaze_error_pix', type=int, default=0)
 
-    for img_path in tqdm(files, unit='image patch'):
-        img = Image.open(img_path)
-        vec = descriptor.img2vec(img)
-        features.append(vec)
-    return np.vstack(features)
+    args = parser.parse_args()
+    fixations = {}
+
+    RECORING_DIRS = [x for x in args.dataset_dir.iterdir() if x.is_dir()]
+
+    THUMBNAIL_DIR = args.out_dir / args.dataset_dir.stem / 'thumbnails'
+    FIXATIONS_DIR = args.out_dir / args.dataset_dir.stem / 'fixations'
+
+    THUMBNAIL_DIR.mkdir(exist_ok=True, parents=True)
+    FIXATIONS_DIR.mkdir(exist_ok=True, parents=True)
+
+    for rec_dir in RECORING_DIRS:
+        rec = utils.Recording(rec_dir, THUMBNAIL_DIR, gaze_config_file=args.dataset_dir / 'pupil.json', resampling_args=None)
+        for fid, fix in rec.fixations.items():
+            with open(FIXATIONS_DIR / fid, 'wb') as f:
+                pickle.dump(fix, f)
+
+        for cropsize in args.crop_sizes:
+            rec.create_thumbnails(cropsize=cropsize)
+            rec.extract_features(cropsize=cropsize, gaze_error_pix=args.gaze_error_pix)
+

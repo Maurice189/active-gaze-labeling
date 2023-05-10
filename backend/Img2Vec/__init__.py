@@ -1,2 +1,1 @@
-from .image_descriptor import DeepImageDescriptor
-from .utils import extract_patch
+from .image_descriptor import DeepImageDescriptor, random_crop_transform

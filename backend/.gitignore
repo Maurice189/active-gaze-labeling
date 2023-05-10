@@ -1,1 +1,7 @@
 states/
+thumbnails/
+.venv/
+masks/
+heatmaps/
+scatter/
+lightning_logs/
