@@ -1,13 +1,13 @@
 import json
 import pickle
 import torch
+import umap
+import random
 
 from datetime import datetime
 from pathlib import Path
-from flask import Flask, send_from_directory, request, send_file
-from umap_pytorch import PUMAP, load_pumap
+from flask import Flask, send_from_directory, request
 from utils import *
-
 from train import train, load_model, predict, save_model
 
 
@@ -19,6 +19,7 @@ FRONTEND_DIR = Path('C:\\Users\\kochme\Projects\\active-gaze-labeling\\frontend'
 TARGET_CROP_SIZE = '175x175'
 
 THUMBNAIL_DIR = PUBLIC_DIR / 'thumbnails'
+OVERLAY_DIR = PUBLIC_DIR / 'overlays'
 FIXATIONS_DIR = PUBLIC_DIR / 'fixations'
 
 CROP_SIZES = [p.stem for p in THUMBNAIL_DIR.glob('*')]
@@ -41,11 +42,11 @@ app = Flask(__name__, root_path=(FRONTEND_DIR).absolute())
 
 
 class DefaultTransformer:
-    def __init__(self) -> None:
-        pass
+    def __init__(self, n_components=2) -> None:
+        self.n_components = n_components
 
     def transform(self, X):
-        return (np.random.random((X.shape[0], 2)) * 30) - 10
+        return (np.random.random((X.shape[0], self.n_components)) * 30) - 10
     
     def save(file):
         raise RuntimeError('Default transformer cannot be saved to file!')
@@ -53,15 +54,16 @@ class DefaultTransformer:
 
 class AppState:
     def __init__(self) -> None:
-        self.umap = DefaultTransformer()
+        self.umap = DefaultTransformer(n_components=2)
+        self.umap_1d = DefaultTransformer(n_components=1)
         self.classifier_info = {'trained_classes': [], 'path': "", 'phase_stats': None}
         self.classifier_model = None
         self.fixations = {}
         self.labels = {}
         self.transform_file = ""
-        #self.out_dir = SESSION_DIR / datetime.now().strftime("%a %b %d - %H_%M_%S")
-        self.out_dir = SESSION_DIR / 'test_classifier'
-        self.loaded_index = 0
+        self.out_dir = SESSION_DIR / datetime.now().strftime("%a %b %d - %H_%M_%S")
+        #self.out_dir = SESSION_DIR / 'test_classifier'
+
 
     def make_session_dir(self):
         self.out_dir.mkdir(exist_ok=True)
@@ -86,41 +88,41 @@ class AppState:
                 print(f'WARNING: While loading transformer object! File {d["transform"]} does not exist!')
 
             self.labels = d['labels']
-            #self.out_dir = path
 
 
     def create_transform(self, params):
-        self.umap = PUMAP(
-                encoder=None,           # nn.Module, None for default
-                decoder=None,           # nn.Module, True for default, None for encoder only
-                n_neighbors=params['n_neighbors'],
-                min_dist=params['min_dist'],
-                metric="euclidean",
-                n_components=2,
-                beta=1.0,               # How much to weigh reconstruction loss for decoder
-                reconstruction_loss=F.binary_cross_entropy_with_logits, # pass in custom reconstruction loss functions
-                random_state=None,
-                lr=1e-3,
-                epochs=params['n_epochs'],
-                batch_size=64,
-                num_workers=4,
-                num_gpus=1,
-                match_nonparametric_umap=True # Train network to match embeddings from non parametric umap
-        )
+        self.umap_1d = umap.UMAP(
+                n_neighbors=5,
+                #n_neighbors=params['n_neighbors'],
+                n_components=1,
+                #min_dist=params['min_dist'],
+                min_dist=.5,
+                metric="cosine")
 
+
+        self.umap = umap.UMAP(n_neighbors=params['n_neighbors'],
+                n_components=2,
+                target_weight=0.75,
+                min_dist=params['min_dist'],
+                metric="cosine")
 
     def save_transform(self):
         self.transform_file = datetime.now().strftime("%d_%m_%Y - %H_%M_%S")
-        out_file = TRANSFORM_DIR / (self.transform_file + '.pkl')
-        self.umap.save(out_file)
+        out_file = TRANSFORM_DIR / self.transform_file
 
+        with open(out_file, 'wb') as f:
+            pickle.dump({'2D': self.umap, '1D': self.umap_1d}, f)
 
     def load_transform(self, path):
-        transformer_file = TRANSFORM_DIR / (path + '.pkl')
+        transformer_file = TRANSFORM_DIR / path
         success = transformer_file.is_file()
+
         if success:
-            self.umap = load_pumap(transformer_file)
-            self.transform_file = path
+            with open(transformer_file, 'rb') as f:
+                transforms = pickle.load(f)
+                self.umap = transforms['2D']
+                self.umap_1d = transforms['1D']
+                self.transform_file = path
         return success
 
 
@@ -129,6 +131,9 @@ class AppState:
         success = classifier_file.is_file()
         if success:
             self.classifier_model, self.classifier_info = load_model(classifier_file)
+            print(self.classifier_info)
+            self.classifier_info['phase_stats']['train']['acc'] = [x for x in self.classifier_info['phase_stats']['train']['acc']]
+            self.classifier_info['phase_stats']['val']['acc'] = [x for x in self.classifier_info['phase_stats']['val']['acc']]
         return success
 
 
@@ -141,17 +146,15 @@ class AppState:
             return {}
         
         fix_prob = {}
-
         for fid in test_fids:
             per_gaze_pred = {}
             all_pred = []
 
-            full_paths = self.fixations[fid].sample_paths(TARGET_CROP_SIZE, absolute_path=True)
-            paths = self.fixations[fid].sample_paths(TARGET_CROP_SIZE, absolute_path=False).tolist()
+            paths = list(self.fixations[fid].sample_paths(TARGET_CROP_SIZE, absolute_path=False))
+            inp = self.fixations[fid].sample_features(TARGET_CROP_SIZE)
 
             for idx in range(len(paths)):
-                inp = self.fixations[fid].sample_feature(full_paths[idx], include_resampled=True)
-                _, pred = predict(model, inp)
+                _, pred = predict(model, inp[idx: idx+1])
                 all_pred.extend(pred)
 
                 label_indices, label_counts = np.unique(pred, return_counts=True)
@@ -168,7 +171,6 @@ class AppState:
                              'max_label': trained_classes[max_label_idx],
                              'entropy': shannon_entropy(list(prob.values())), 
                              'samplePred': per_gaze_pred}
-
         return fix_prob
 
 
@@ -180,7 +182,7 @@ class AppState:
         self.classifier_model, self.classifier_info = train(train_fix, labels, {
             'target_crop_sizes': [TARGET_CROP_SIZE],
             'validation_split': .1,
-            'num_workers': 4,
+            'num_workers': 1,
             'out_path': out_file,
             'num_epochs': 4
         })
@@ -189,52 +191,77 @@ class AppState:
         save_model(self.classifier_model, self.classifier_info, out_file)
 
 
-    def fit_transform(self):
-        fix_files = []
-        for fix in self.fixations.values():
-            for cropsize in CROP_SIZES:
-                fix_files.append(fix.fix_path(cropsize=cropsize))
+    def label_assignment(self, fix_labels):
+        labels_assignment = []
+        labels = []
 
-        fix_features = load_features(fix_files, include_resampled=True)
+        for fid in self.fixations.keys():
+            if fid in fix_labels:
+                fix_label = fix_labels[fid]['label']
+                if fix_label not in labels:
+                    labels.append(fix_label)
+                labels_assignment.append(labels.index(fix_label))
+            else:
+                labels_assignment.append(-1)
+        return labels_assignment
+
+
+    def fit_transform(self, fix_labels):
+        self.labels = fix_labels
+
+        fix_files = [fix.fix_path(cropsize=TARGET_CROP_SIZE) for fix in self.fixations.values()]
+        labels_assignment = self.label_assignment(fix_labels)
+
+        fix_features, _ = load_features(fix_files)
         fix_features = torch.from_numpy(fix_features)
-        self.umap.fit(fix_features)
+        self.umap.fit(fix_features, labels_assignment)
+        self.umap_1d.fit(fix_features, labels_assignment)
         return self.fixations
 
 
     def read_next_fixation(self):
-        if self.loaded_index >= len(FIXATION_FILES):
+        if len(self.fixations.keys()) >= len(FIXATION_FILES):
             raise RuntimeError('No fixations to read!')
 
-        fix_file = FIXATION_FILES[self.loaded_index]
-        fid = fix_file.stem
-
-        self.loaded_index += 1
+        fix_file = random.choice(FIXATION_FILES)
+        while fix_file.stem in self.fixations:
+            fix_file = random.choice(FIXATION_FILES)
 
         with open(fix_file, 'rb') as f:
             fix = pickle.load(f)
+            fid = fix_file.stem
+
             fix.reset_label_distribution()
             self.fixations[fid] = fix
+            self.fixations[fid].positions_1d = [0] * len(fix.positions)
             return fid, fix
 
 
     def fixation_embedding(self, fixations):
         samples_files = []
-        for fix in fixations.values():
-            samples_files.extend(fix.sample_paths(cropsize=TARGET_CROP_SIZE))
+        fix_num_samples = {}
 
-        sample_features, sample_lengths = load_features(samples_files, include_resampled=True)
+        for fid, fix in fixations.items():
+            files = list(fix.sample_paths(cropsize=TARGET_CROP_SIZE))
+            fix_num_samples[fid] = len(files)
+            samples_files.extend(files)
+
+        sample_features, sample_lengths = load_features(samples_files)
         sample_features = torch.from_numpy(sample_features)
 
-        embedding = self.umap.transform(sample_features)
-        embedding = normalize_embedding(embedding).tolist()
+        embedding_2d = self.umap.transform(sample_features)
+        embedding_2d = normalize_embedding(embedding_2d).tolist()
+        embedding_1d = self.umap_1d.transform(sample_features).flatten().tolist()
 
         idx = 0
         for fid in fixations.keys():
-            num_samples = len(fixations[fid].samples.index)
+            num_samples = fix_num_samples[fid]
             total_length = sum(sample_lengths[:num_samples])
             sample_lengths = sample_lengths[num_samples:]
 
-            fixations[fid].positions = embedding[idx: idx+total_length]
+            fixations[fid].positions = embedding_2d[idx: idx+total_length]
+            fixations[fid].positions_1d = embedding_1d[idx: idx+total_length]
+
             idx += total_length
         
 
@@ -259,6 +286,11 @@ def thumbnail(size, path):
     return send_from_directory(root_dir, path)
 
 
+@app.route("/overlays/<path:path>")
+def overlay(path):
+    return send_from_directory(OVERLAY_DIR, path)
+
+
 @app.route("/thumbnails/sizes")
 def thumbnailSizes():
     dirs = THUMBNAIL_DIR.glob('*')
@@ -267,13 +299,21 @@ def thumbnailSizes():
 
 @app.route("/state/list")
 def requestListOfStates():
-    files = [str(p.stem) for p in SESSION_DIR.glob('*')]
-    return {'states': files}
+    states = []
+
+    for p in SESSION_DIR.glob('*'):
+        state_name = str(p.stem)
+        with open(SESSION_DIR / state_name / 'session.json', 'r') as f:
+            d = json.load(f)
+            loaded_prop = len(d['fixations']) / len(FIXATION_FILES)
+            states.append({'name': state_name, 'loaded_prop': loaded_prop})
+    return {'states': states}
 
 
 @app.route("/transforms/list")
 def requestListofTransforms():
-    files = [str(p.stem) for p in TRANSFORM_DIR.glob('*.pkl')]
+    #files = [str(p.stem) for p in TRANSFORM_DIR.glob('*.pkl')]
+    files = [str(p.stem) for p in TRANSFORM_DIR.glob('*')]
     return {'transforms': files}
 
 
@@ -287,7 +327,7 @@ def requestListofClassifiers():
 def requestReset():
     global state
     state = AppState()
-    return {'msg': 'Successfully connected to server! State reset initiated.'}
+    return {'msg': 'Successfully connected to server! State reset initiated.', 'total_fixation_count': len(FIXATION_FILES), 'dataset': PUBLIC_DIR.stem}
 
 
 @app.route('/state/push', methods=['GET', 'POST'])
@@ -305,7 +345,9 @@ def requestPullState(path):
 
     return {
         'labels': state.labels,
-        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in state.fixations.items()}
+        'count_loaded': len(state.fixations.keys()),
+        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in state.fixations.items()},
+        'transform_param': {'min_dist': state.umap.min_dist, 'n_neighbors': state.umap.n_neighbors}
     }
 
 
@@ -319,7 +361,9 @@ def requestLoadRecordings(count):
     state.fixation_embedding(new_fix)
 
     return {
-        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in new_fix.items()}
+        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in new_fix.items()},
+        'count_loaded': len(state.fixations.keys()),
+        'count_total': len(FIXATION_FILES)
     }
 
 
@@ -327,8 +371,9 @@ def requestLoadRecordings(count):
 def requestLoadClassifier(path):
     global state
     state.load_classifier(path)
+    print(state.classifier_info['phase_stats']['train'])
     print(f'Classifier from path "{path}" successfully loaded!')
-    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors']}
+    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'val': state.classifier_info['phase_stats']['val']}
 
 
 @app.route('/loadTransform/<path:path>', methods=['GET', 'POST'])
@@ -343,7 +388,8 @@ def requestLoadTransform(path):
     state.fixation_embedding(state.fixations)
 
     return {
-        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in state.fixations.items()}
+        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in state.fixations.items()},
+        'transform_param': {'min_dist': state.umap.min_dist, 'n_neighbors': state.umap.n_neighbors}
     }
 
 
@@ -353,7 +399,7 @@ def requestFitTransform():
     content = request.json
 
     state.create_transform(params=content['umap'])
-    state.fit_transform()
+    state.fit_transform(content['labels'])
     state.save_transform()
     state.fixation_embedding(state.fixations)
 
@@ -365,8 +411,10 @@ def requestFitTransform():
 @app.route('/cluster', methods=['GET', 'POST'])
 def request_cluster():
     content = request.json
-    out = cluster(selected_fix_id=content['fids'], num_clusters=content['num_clusters'], fixations=state.fixations)
-    print(f'# of subsets: {len(out)}')
+
+    out = {fid: {'assigned': [fid], 'size': 1, 'centroid_var': 0.0} for fid in content['fids']}
+    #out = cluster(selected_fix_id=content['fids'], num_clusters=content['num_clusters'], fixations=state.fixations)
+    #print(f'# of subsets: {len(out)}')
     return out
 
 

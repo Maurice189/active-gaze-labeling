@@ -9,66 +9,72 @@ import {
   DropdownToggle,
   DropdownMenu,
   DropdownItem,
-  Popover,
   Input,
   FormGroup,
-  ButtonGroup,
-  Card, CardBody, CardTitle, CardHeader, CardSubtitle, ListGroup, ListGroupItem, ButtonDropdown, Badge, Label, Container
+  Accordion,
+  AccordionItem,
+  Progress,
+  Spinner,
+  InputGroup,
+  Card, CardBody, CardTitle, CardHeader, CardFooter, CardSubtitle, ListGroup, ListGroupItem, ButtonDropdown, Badge
 } from 'sveltestrap';
 
-
+  import Chart from 'chart.js/auto';
   import RangeSlider from "svelte-range-slider-pips";
   import ColorPicker from 'svelte-awesome-color-picker';
-  import {clusterDefinition, SelectedItems, thumbnailSize, sampleDefinition} from './stores.js';
-  import ThumbnailList from './ThumbnailList.svelte'
-  import FlowerList from "./FlowerList.svelte";
+  import {clusterDefinition, SelectedItems, thumbnailSize, sampleDefinition, chunkId} from './stores.js';
+  import ThumbnailList from "./ThumbnailList.svelte";
   import Navbar from './Navbar.svelte'
   import EmbeddingCanvas from './EmbeddingCanvas.svelte'
   import Modals from './Modals.svelte'
   import * as d3 from 'd3';
-  import FlowerIcon from "./FlowerIcon.svelte";
-  import FlowerIconList from "./FlowerIconList.svelte";
 
-  let DIVERGING_COLORSCALES = [
-    {scale: d3.interpolateBrBG, name: 'BrBg'},
-    {scale: d3.interpolatePRGn, name: 'PRGn'},
-    {scale: d3.interpolatePiYG, name: 'PiYG'},
-    {scale: d3.interpolatePuOr, name: 'PuOr'},
-    {scale: d3.interpolateRdBu, name: 'RdBu'},
-    {scale: d3.interpolateRdGy, name: 'RdGy'},
-    {scale: d3.interpolateRdYlBu, name: 'RdYlBu'},
-    {scale: d3.interpolateRdYlGn, name: 'RdYlGn'},
-    {scale: d3.interpolateSpectral, name: 'Spectral'},
-    {scale: d3.interpolateBuGn, name: 'BuGn'},
-    {scale: d3.interpolateBuPu, name: 'BuPu'},
-    {scale: d3.interpolateGnBu, name: 'GnBu'},
-    {scale: d3.interpolateOrRd, name: 'OrRd'},
-    {scale: d3.interpolatePuBuGn, name: 'PuBuGn'},
-    {scale: d3.interpolatePuBu, name: 'PuBu'},
-    {scale: d3.interpolatePuRd, name: 'PuRd'},
-    {scale: d3.interpolateRdPu, name: 'RdPu'},
-    {scale: d3.interpolateYlGnBu, name: 'YlGnBu'},
-    {scale: d3.interpolateYlGn, name: 'YlGn'},
-    {scale: d3.interpolateYlOrBr, name: 'YlOrBr'},
-    {scale: d3.interpolateYlOrRd, name: 'YlOrRd'},
-    {scale: d3.interpolateCividis, name: 'Cividis'},
-    {scale: d3.interpolateViridis, name: 'Viridis'},
-    {scale: d3.interpolateInferno, name: 'Inferno'},
-    {scale: d3.interpolateMagma, name: 'Magma'},
-    {scale: d3.interpolatePlasma, name: 'Plasma'},
-    {scale: d3.interpolateWarm, name: 'Warm'},
-    {scale: d3.interpolateCool, name: 'Cool'}
-  ];
+  const DIVERGING_COLORSCALES = {
+    'BrBg': d3.interpolateBrBG,
+    'PRGn': d3.interpolatePRGn,
+    'PiYG': d3.interpolatePiYG,
+    'PuOr': d3.interpolatePuOr,
+    'RdBu': d3.interpolateRdBu,
+    'RdGy': d3.interpolateRdGy,
+    'RdYlBu': d3.interpolateRdYlBu,
+    'RdYlGn': d3.interpolateRdYlGn,
+    'Spectral': d3.interpolateSpectral,
+    'BuGn': d3.interpolateBuGn,
+    'BuPu': d3.interpolateBuPu,
+    'GnBu': d3.interpolateGnBu,
+    'OrRd': d3.interpolateOrRd,
+    'PuBuGn': d3.interpolatePuBuGn,
+    'PuBu': d3.interpolatePuBu,
+    'PuRd': d3.interpolatePuRd,
+    'RdPu': d3.interpolateRdPu,
+    'YlGnBu': d3.interpolateYlGnBu,
+    'YlGn': d3.interpolateYlGn,
+    'YlOrBr': d3.interpolateYlOrBr,
+    'YlOrRd': d3.interpolateYlOrRd,
+    'Cividis': d3.interpolateCividis,
+    'Viridis': d3.interpolateViridis,
+    'Inferno': d3.interpolateInferno,
+    'Magma': d3.interpolateMagma,
+    'Plasma': d3.interpolatePlasma,
+    'Warm': d3.interpolateWarm,
+    'Cool': d3.interpolateCool
+  };
 
 
+  let lenseMode = "incoming";
+  let trainStats;
+  let lineChart;
+  let barChart2;
+  let lineClassifierStats;
+  let chunkSize = 100;
+  let selectedFid;
   let displayedCluster = "s";
   let thresholdRange = [0, 1];
-  let classifierThreshold = [0.5];
-  let sizeRange = [0, 1000];
   let numSubClusters = [25];
   let scatterCanvasOpacity = [1.0];
   let overlapOpacity = [1.0];
   let heatmapOpacity = [1.0];
+  let lineMapOpacity = [1.0];
   let awaitingPromise = false;
   let awaitingTransform = false;
   let awaitingTraining = false;
@@ -78,29 +84,25 @@ import {
   let numNeighbors = [15];
   let numEpochs = [10];
   let minDistance = [0.1];
-  let sizeLimits = [0, 5000];
   let sampleAggregated = {};
   let colorPickerOpened = false;
   let maxClassifierThreshold = 1.0;
-  let invertedSelected;
-  let isOpenUMAP = false;
-  let isOpenVisualParam = false;
-  let isOpenUncertain = false;
-  let isOpen9 = false;
-  let isOpen13 = false;
-  let isOpen91 = false;
-  let isOpen97 = false;
-  let densityEncoding = "standard";
-  let colorScale;
-
+  let invertedSelected = false;
+  let colorScale_name = Object.keys(DIVERGING_COLORSCALES)[0];
+  let barChart;
+  let count_loaded = 0;
+  let count_total = 0;
   let fixationsOnlyEnabled = false;
   let globalBrushEnabled = false;
-
   let availableThumbnailSizes;
   let selectedFixations = {};
-
-  //$: classifierLabelSelected = Object.fromEntries( Object.keys($clusterDefinition).map(l => [l, false]));
+  let barLabelStats;
   let classifierLabelSelected = {};
+  let overlapIntensity = 10;
+  let lineWidth = 1;
+  let lineOpacity = 0.1;
+  let transformParams;
+  let barConfidence;
 
   $: invertedSelected, function () {
       $SelectedItems = invertSelection($SelectedItems);
@@ -111,6 +113,7 @@ import {
       .then((response) => response.json())
       .then((data) => {
         console.log(data['msg']);
+        count_total = data['total_fixation_count'];
       })
       .catch((error) => {
         console.error('Error:', error);
@@ -127,32 +130,17 @@ import {
       });
 });
 
-  function countMaxLabels(fids, targetLabel) {
-    return fids.map(maxClassLabel).filter(l => l === targetLabel).length;
-  }
 
-  function selectedMasked(mask) {
-    return Object.keys(mask).filter(l => mask[l]);
-  }
-
-
-  function maxClassLabel(fid) {
-    let distr = $sampleDefinition[fid].labelDistr;
-    return Object.entries(distr).reduce((a, r) => a[1] > r[1] ? a : r)[0] 
-  }
-
-
-  function filterRanges(entries, score_range, size_range) {
+  function filterRanges(entries, score_range) {
     return entries
-      .filter(k => k.confidence >= score_range[0] && k.confidence <= score_range[1])
-      .filter(k => k.size >= size_range[0] && k.size <= size_range[1]);
+    .filter(k => k.confidence >= score_range[0] && k.confidence <= score_range[1]);
   }
 
   function filterSelected(entries, selected) {
-    for (var idx = 0; idx < entries.length; idx++) {
+    for (let idx = 0; idx < entries.length; idx++) {
       entries[idx].displayed = selected[entries[idx].idx];
     }
-    return entries;
+    return entries.filter(e => e.displayed);
   }
 
   function getThumbnailEntries(subClusterDef) {
@@ -173,7 +161,6 @@ import {
             }
         }
         for (const fid of indices) {
-            // const label = $sampleDefinition[fid].label;
             const labelDistr = $sampleDefinition[fid].labelDistr;
             for (const label of Object.keys(e.flowerData)) {
                 if (label in labelDistr)
@@ -198,6 +185,7 @@ import {
         },
         body: JSON.stringify({
           fids: $clusterDefinition[displayedCluster].assigned,
+          labels: $clusterDefinition,
           num_clusters: count
         }),
       })
@@ -210,8 +198,6 @@ import {
         if (Object.keys(data).length > 0) {
           const minSize = Math.min(...[...Object.values(data)].map(v => v['size']));
           const maxSize = Math.max(...[...Object.values(data)].map(v => v['size']));
-          sizeLimits = [minSize, maxSize];
-          sizeRange = [minSize, maxSize];
         }
         thresholdRange = [0, 1];
       })
@@ -222,6 +208,8 @@ import {
 
 
   function fetchState(filename) {
+    $chunkId = $chunkId + 1;
+
 		fetch('./state/pull/' + filename)
     .then((response) => response.json())
     .then((state) => {
@@ -232,14 +220,17 @@ import {
             if (state.labels[label].assigned.includes(fid)) {
               $sampleDefinition[fid] = {color: state.labels[label].color, 
                                         label: label, 
-                                        filename: state.fixations[fid].filename, 
+                                        chunk_id: $chunkId,
                                         filenames: state.fixations[fid].filenames, 
                                         positions: state.fixations[fid].positions,
+                                        positions_1d: state.fixations[fid].positions_1d,
                                         distances: state.fixations[fid].distances,
                                         labelDistr: state.fixations[fid].labelDistr,
                                         fixation_index: state.fixations[fid].fix_idx,
                                         confidence: 0};
               selectedFixations[fid] = false;
+              transformParams = {min_dist: state.transform_param.min_dist, n_neighbors: state.transform_param.n_neighbors};
+              count_loaded = state.count_loaded;
             }
           }
       }
@@ -251,7 +242,6 @@ import {
           $clusterDefinition["t_" + label] = {name: group.name, assigned: [], color: group.color};
         }
       }
-
 
       $clusterDefinition['s'] = {name: 'selected', assigned: [],  color: '#000000'};
       classifierLabelSelected = Object.fromEntries(Object.keys(state.labels).map(l => [l, false]));
@@ -281,9 +271,13 @@ import {
           $sampleDefinition[fid].labelDistr = Object.fromEntries(Object.keys($clusterDefinition).map(l => [l, 0.0]));
         }
 
+        trainStats = {'train': data['train'], 'val': data['val']};
+        console.log(trainStats);
         console.log($clusterDefinition);
     });
 	}
+
+
   function requestLoadTransform(filename) {
 		fetch('./loadTransform/' + filename)
     .then((response) => response.json())
@@ -292,10 +286,11 @@ import {
           $sampleDefinition[fid].positions = data.fixations[fid].positions;
           $sampleDefinition[fid].distances = data.fixations[fid].distances;
         }
+        transformParams = {min_dist: data.transform_param.min_dist, n_neighbors: data.transform_param.n_neighbors};
         console.log($sampleDefinition);
+        console.log(data);
     });
 	}
-
 
   function getTrainingLabels() {
     const discardedLabels = ['u', 'c', 's', 't'];
@@ -340,19 +335,6 @@ import {
 
         console.log($sampleDefinition);
         maxClassifierThreshold = maxConfidence;
-        /*
-        for (var num = 0; num < data.assigned.length; num++) {
-          const idx = $clusterDefinition['u'].assigned[num];
-          const label = data.assigned[num];
-
-          var copy = JSON.parse(JSON.stringify($clusterDefinition));
-          $clusterDefinition['u'].assigned = copy['u'].assigned.filter(i => i !== idx)
-          $clusterDefinition[label].assigned.push(idx);
-
-          $sampleDefinition[idx].label = label;
-          $sampleDefinition[idx].confidence = data.confidence[num];
-        }
-        */
       })
       .catch((error) => {
         console.error('Error:', error);
@@ -361,40 +343,19 @@ import {
   }
 
 
-  function requestEmbedding () {
-      awaitingPromise = true;
-      fetch('http://127.0.0.1:5000/createEmbedding', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          labels: $clusterDefinition,
-          umap: {min_dist: minDistance[0], n_neighbors: numNeighbors[0]}
-        }),
-      })
-      .then((response) => response.json())
-      .then((data) => {
-        $clusterDefinition['s'] = {name: 'selected', assigned: [], color: "#0000ff"}
-
-        for (const [fid, pos] of Object.entries(data.pos)) {
-          $sampleDefinition[fid].posx = data.pos[fid][0];
-          $sampleDefinition[fid].posy = data.pos[fid][1];
-        }
-        awaitingPromise = false;
-      })
-      .catch((error) => {
-        console.error('Error:', error);
-        awaitingPromise = false;
-      });
+  function addFixationTo(fid, newLabel) {
+    const oldLabel = $sampleDefinition[fid].label;
+    $sampleDefinition[fid].label = newLabel;
+    $clusterDefinition[oldLabel].assigned = $clusterDefinition[oldLabel].assigned.filter(x => x != fid);
+    $clusterDefinition[newLabel].assigned.push(fid)
   }
 
   function addClusterTo(srcLabel, dstLabel) {
     const srcAssigned = $clusterDefinition[srcLabel].assigned;
     const dstAssigned = $clusterDefinition[dstLabel].assigned;
-    var selectedInd = [];
 
-    const srcEntries = filterRanges(filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems), thresholdRange, sizeRange);
+    var selectedInd = [];
+    const srcEntries = filterRanges(filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems), thresholdRange);
     srcEntries.forEach(e => {selectedInd.push(...sampleAggregated[e.idx].assigned)});
 
     for (const idx of selectedInd) {
@@ -412,7 +373,7 @@ import {
   }
 
   function invertSelection(selection) {
-    return selection.map(e => !e);
+    return Object.fromEntries(Object.keys(selection).map(fid => [fid, !selection[fid]]));
   }
 
   function peakedDistr(label) {
@@ -421,9 +382,126 @@ import {
     labelDistr[label] = 1.0;
     return labelDistr
   }
+  
+  $: {
+    if (barLabelStats !== undefined) {
+      updateLabelStats($clusterDefinition);
+    }
+  }
+
+  $: {
+    if (lineClassifierStats !== undefined && trainStats !== undefined) {
+        updateTrainStats(trainStats);
+        updateConfidenceChart($sampleDefinition);
+    }
+  }
+
+  function updateConfidenceChart(fix) {
+    const labels = getTrainingLabels();
+    const mean_fn = (arr) => arr.reduce(sum_fn, 0) / arr.length;
+
+      let barData = {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Average uncertainty',
+            data: labels.map(l => mean_fn($clusterDefinition["t_" + l].assigned.map(fid => fix[fid].confidence))),
+            //backgroundColor: '#f1a340',
+          }
+        ]
+      };
+
+      if (barChart2)
+        barChart2.destroy();
+
+      barChart2 = new Chart(barConfidence,
+      {
+        type: 'bar',
+        data: barData,
+        options: {
+            responsive: true,
+        }
+      }
+    );
+  }
+
+  function updateTrainStats(stats) {
+      const numEpochs = stats['train']['loss'].length;
+
+      let lineData = {
+        labels: [...Array(numEpochs).keys()].map(n => (n+1)+". Epoch"),
+        datasets: [
+          {
+            label: 'Training accuracy',
+            data: stats['train']['acc'],
+            backgroundColor: '#f1a340',
+          },
+          {
+            label: 'Validation accuracy',
+            data: stats['val']['acc'],
+            backgroundColor: '#998ec3',
+          },
+        ]
+      };
+
+      if (lineChart)
+        lineChart.destroy();
+
+      lineChart = new Chart(lineClassifierStats,
+      {
+        type: 'line',
+        data: lineData,
+        options: {
+            responsive: true,
+        }
+      }
+    );
+  }
+
+  function updateLabelStats(clusterDef) {
+    const labels = getTrainingLabels();
+
+      let barData = {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Pending approval',
+            data: labels.map(l => clusterDef["t_" + l].assigned.length),
+            backgroundColor: '#e0ecf4',
+          },
+          {
+            label: 'Labeled',
+            data: labels.map(l => clusterDef[l].assigned.length),
+            backgroundColor: '#8856a7',
+          },
+        ]
+      };
+
+      if (barChart)
+        barChart.destroy();
+
+      barChart = new Chart(barLabelStats,
+      {
+        type: 'bar',
+        data: barData,
+        options: {
+            responsive: true,
+            scales: {
+              x: {
+                stacked: true,
+              },
+              y: {
+                stacked: true
+              }
+            }
+          }
+        }
+    );
+  }
 
   function requestRecordings(size) {
       awaitingFetchedSamples = true;
+      $chunkId = $chunkId + 1;
 
       fetch('http://127.0.0.1:5000/recordings/'+size, {})
       .then((response) => response.json())
@@ -431,17 +509,21 @@ import {
         for (const fid of Object.keys(data.fixations)) {
           $sampleDefinition[fid] = {color: $clusterDefinition['u'].color, 
                                     label: 'u', 
-                                    filename: data.fixations[fid].filename, 
+                                    chunk_id: $chunkId,
                                     positions: data.fixations[fid].positions,
+                                    positions_1d: data.fixations[fid].positions_1d,
                                     distances: data.fixations[fid].distances,
                                     filenames: data.fixations[fid].filenames, 
-                                    distRanks: data.fixations[fid].distRanks, 
                                     labelDistr: peakedDistr('u'),
                                     fixation_index: data.fixations[fid].fix_idx,
-                                    confidence: 0};
+                                    confidence: 1.0};
           $clusterDefinition['u'].assigned.push(fid);
           selectedFixations[fid] = false;
         }
+
+        count_loaded = data.count_loaded;
+        count_total = data.count_total;
+
         console.log($sampleDefinition);
         awaitingFetchedSamples = false;
       })
@@ -485,22 +567,29 @@ import {
 
   function requestFitTransform() {
       awaitingTransform = true;
+
+      const trainingLabels = getTrainingLabels();
+      const filteredFix = Object.entries($sampleDefinition).filter(([fid, fix]) => trainingLabels.includes(fix.label))
+
       fetch('http://127.0.0.1:5000/fitTransform', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          umap: {min_dist: minDistance[0], n_neighbors: numNeighbors[0], n_epochs: numEpochs[0]}
+          umap: {min_dist: minDistance[0], n_neighbors: numNeighbors[0], n_epochs: numEpochs[0]},
+          labels: Object.fromEntries(filteredFix)
         }),
       })
       .then((response) => response.json())
       .then((data) => {
         for (const fid of Object.keys(data.fixations)) {
           $sampleDefinition[fid].positions = data.fixations[fid].positions;
+          $sampleDefinition[fid].positions_1d = data.fixations[fid].positions_1d;
           $sampleDefinition[fid].distances = data.fixations[fid].distances;
-          $sampleDefinition[fid].distRanks = data.fixations[fid].distRanks;
         }
+
+        transformParams = {min_dist: minDistance[0], n_neighbors: numNeighbors[0]};
         awaitingTransform = false;
       })
       .catch((error) => {
@@ -536,7 +625,7 @@ import {
     }
 
     if (!('u' in $clusterDefinition)) {
-      $clusterDefinition['u'] = {name: 'unassigned', assigned: [], color: '#aaaaaa'};
+      $clusterDefinition['u'] = {name: 'unassigned', assigned: [], color: '#888888'};
     }
 
     $clusterDefinition['u'].assigned = $clusterDefinition['u'].assigned.concat($clusterDefinition[displayedCluster].assigned)
@@ -547,6 +636,22 @@ import {
 
     fetchCentroids();
   }
+
+
+  function approveAll() {
+    if (displayedCluster.substring(0, 2) !== "t_") {
+      console.error("Can only approve fixations that are assigned to temporarily labels!")
+      return;
+    }
+
+    const targetLabel = displayedCluster.substring(2);
+    console.log(targetLabel);
+
+    addClusterTo(displayedCluster, targetLabel);
+  }
+
+  const sum_fn = (a, b) => a + b;
+  $: labeledFixationCount = getTrainingLabels().map(label => $clusterDefinition[label].assigned.length).reduce(sum_fn, 0);
 
   function renameCluster(name) {
     $clusterDefinition[modalInput.cluster].name = name;
@@ -559,23 +664,18 @@ import {
 </svelte:head>
 
 <Row>
-  <Navbar displayedCluster={displayedCluster} awaitingClassify={awaitingClassify} awaitingTraining={awaitingTraining} awaitingFetchedSamples={awaitingFetchedSamples} awaitingPromise={awaitingPromise} awaitingTransform={awaitingTransform}
-    on:requestEmbedding={requestEmbedding} 
+  <Navbar displayedCluster={displayedCluster} awaitingPromise={awaitingPromise}
     on:pullState={(e) => fetchState(e.detail.state)} 
     on:rename={() => modalInput = {modal: "rename", cluster: displayedCluster}} 
     on:delete={() => modalInput = {modal: "delete", cluster: displayedCluster}} 
-    on:requestRecordings={(e) => requestRecordings(e.detail.size)}
-    on:requestClassifyUnlabeled={requestClassifyUnlabeled}
     on:sendCurrentState={sendCurrentState}
-    on:requestFitTransform={requestFitTransform}
-    on:requestTrainClassifier={requestTrainClassifier}
     on:loadTransform={(e) => requestLoadTransform(e.detail.transform)}
     on:loadClassifier={(e) => requestLoadClassifier(e.detail.classifier)}
     />
 </Row>
 
 <Row class="g-0">
-    <Col class="g-0" xs="3">
+    <Col class="g-0" xs="2">
         <Row class="g-0">
           <Card>
             {#if displayedCluster in $clusterDefinition}
@@ -621,40 +721,15 @@ import {
 
               <CardSubtitle class="text-muted">
                 <Row class="justify-content-start">
-
-                  <Col xs="auto">
-                  <ButtonDropdown size="sm">
-                    <DropdownToggle color="secondary" outline caret>
-                      <Badge rounded pill color="secondary">
-                        {Object.keys(sampleAggregated).length} 
-                      </Badge>
-                      subgroups
-                    </DropdownToggle>
-                    <DropdownMenu>
-                      <DropdownItem header>Number of subgroups</DropdownItem>
-                      <DropdownItem>
-                      <RangeSlider  pips values={numSubClusters} on:stop={(e) => { numSubClusters = e.detail.values; fetchCentroids();}} min={1} max={Math.min(25, $clusterDefinition[displayedCluster].assigned.length)} range={false} first={"label"} last={"label"} float={true} rest={false}
-                      />
-                      </DropdownItem>
-                    </DropdownMenu>
-                  </ButtonDropdown>
-                  </Col>
-
                   <Col xs="auto">
                   <ButtonDropdown size="sm">
                     <DropdownToggle color="secondary" caret outline>
                       <Badge rounded pill color="secondary">
-                        {Object.keys(filterRanges(getThumbnailEntries(sampleAggregated), thresholdRange, sizeRange)).length} of {Object.keys(sampleAggregated).length} 
+                        {Object.keys(filterRanges(getThumbnailEntries(sampleAggregated), thresholdRange)).length} of {Object.keys(sampleAggregated).length} 
                       </Badge>
                       filtered
                       </DropdownToggle>
                     <DropdownMenu>
-                      <DropdownItem header>Sample Count</DropdownItem>
-                      <DropdownItem>
-                          <RangeSlider 
-                            pips bind:values={sizeRange} min={sizeLimits[0]} max={sizeLimits[1]} range={true} float={true} rest={false} first={"label"} last={"label"}
-                          />
-                      </DropdownItem>
                       <DropdownItem header>Uncertainty Threshold</DropdownItem>
                       <DropdownItem>
                         <RangeSlider on:stop={(e) => {thresholdRange = e.detail.values}} pips values={[0, 1.0]} step={0.01} min={0} max={maxClassifierThreshold} range={true} rest={false} float={true} first={"label"} last={"label"}
@@ -662,14 +737,17 @@ import {
                       </DropdownItem>
                     </DropdownMenu>
                   </ButtonDropdown>
-                  </Col>
-
-                  <Col xs="auto">
+                    <Button size="sm" outline on:click={() => {$SelectedItems = invertSelection($SelectedItems);}}>
+                      Invert selection
+                    </Button>
+                    <Button size="sm" outline disabled={displayedCluster.substring(0, 2) !== "t_"} on:click={(e) => approveAll()}>
+                      Approve all
+                    </Button>
                   <ButtonDropdown size="sm">
                     <DropdownToggle color="secondary" outline caret>
                       Move
                       <Badge rounded pill color="secondary">
-                        {filterRanges(filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems), thresholdRange, sizeRange).length}
+                        {filterRanges(filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems), thresholdRange).length}
                       </Badge>
                       selected to
                     </DropdownToggle>
@@ -697,330 +775,320 @@ import {
               </CardSubtitle>
             </CardHeader>
             {/if}
-            <CardBody>
-              <!--
-              <ThumbnailList on:selected={(e) => {$clusterDefinition['s'].assigned = sampleAggregated[e.detail.idx].assigned; displayedCluster = 's'; fetchCentroids(); }} on:selectedChanged={() => {$SelectedItems = invertSelection($SelectedItems);}} displayed={filterRanges(getThumbnailEntries(sampleAggregated), thresholdRange, sizeRange)}/>
-              -->
-              <FlowerList on:selected={(e) => {$clusterDefinition['s'].assigned = sampleAggregated[e.detail.idx].assigned; displayedCluster = 's'; fetchCentroids(); }} on:selectedChanged={() => {$SelectedItems = invertSelection($SelectedItems);}} displayed={filterRanges(getThumbnailEntries(sampleAggregated), thresholdRange, sizeRange)}/>
+            <CardBody style="padding: 0;">
+              <ThumbnailList on:moveTo={(e) => {addFixationTo(e.detail.fid, e.detail.dstLabel); fetchCentroids();}} on:itemHovered={(e) => selectedFid = {'fid': e.detail.fid, 'show': true}} on:itemHoveredExit={(e) => selectedFid = {'fid': e.detail.fid, 'display': false} } on:selected={(e) => {$clusterDefinition['s'].assigned = sampleAggregated[e.detail.idx].assigned; displayedCluster = 's'; fetchCentroids(); }} on:selectedChanged={() => {$SelectedItems = invertSelection($SelectedItems);}} displayed={filterRanges(getThumbnailEntries(sampleAggregated), thresholdRange)}/>
             </CardBody>
+            <CardFooter>
+                <Col class="justify-content-start">
+                </Col>
+            </CardFooter>
           </Card>
         </Row>
     </Col>
 
-    <Col xs="9" class="justify-content-center">
+    <Col xs="8" class="justify-content-center">
       <Row class="g-0">
         <Card>
             <CardHeader>
               <CardTitle>Landscape of <u>{Object.keys($sampleDefinition).length}</u> fixations
-
-              <Button color={"light"} id="controlledBtnvj" size="sm">
-                <Icon name="images" />
-              </Button>
-                <Popover
-                  bind:isOpen={isOpenVisualParam}
-                  placement="right"
-                  target="controlledBtnvj"
-                  title="Visual Parameters"
-                >
-                <ListGroup style="width: 250px; padding: 0;">
-                  <ListGroupItem>
-                      <p class="fs-8 text-muted">Scatter canvas opacity</p>
-                      <RangeSlider 
-                        bind:values={scatterCanvasOpacity} 
-                        min={0}
-                        max={1}
-                        range={false}
-                        float={true}
-                        step={.1}
-                        pipstep={10}
-                        all={"label"}
-                        pips 
-                      />
-                  </ListGroupItem>
-                  <ListGroupItem>
-                      <p class="fs-8 text-muted">Heatmap opacity</p>
-                      <RangeSlider 
-                        bind:values={heatmapOpacity} 
-                        min={0}
-                        max={1}
-                        range={false}
-                        float={true}
-                        step={.1}
-                        pipstep={10}
-                        all={"label"}
-                        pips 
-                      />
-                  </ListGroupItem>
-                  <ListGroupItem>
-                      <p class="fs-8 text-muted">Overlap canvas opacity</p>
-                      <RangeSlider 
-                        bind:values={overlapOpacity} 
-                        min={0}
-                        max={1}
-                        range={false}
-                        float={true}
-                        step={.1}
-                        pipstep={10}
-                        all={"label"}
-                        pips 
-                      />
-                  </ListGroupItem>
-                </ListGroup>
-              </Popover>
-
-              
-              <!--
-              <Button color={"light"} id="controlledBtn9j" size="sm">
-                <Icon name="gear-fill" />
-              </Button>
-                <Popover
-                  bind:isOpen9={isOpenUMAP}
-                  placement="right"
-                  target="controlledBtn9j"
-                  title="Parametric UMAP Parameters"
-                >
-                <ListGroup style="width: 250px; padding: 0;">
-                  <ListGroupItem>
-                      <p class="fs-8 text-muted">Number of neighbors</p>
-                      <RangeSlider 
-                        bind:values={numNeighbors} 
-                        min={2}
-                        max={100}
-                        range={false}
-                        float={true}
-                        step={1}
-                        pipstep={25}
-                        all={"label"}
-                        pips 
-                      />
-                  </ListGroupItem>
-                  <ListGroupItem>
-                      <p class="fs-8 text-muted">Minimum distance</p>
-                      <RangeSlider 
-                        bind:values={minDistance} 
-                        min={0}
-                        max={1}
-                        range={false}
-                        float={true}
-                        step={0.05}
-                        pipstep={10}
-                        all={"label"}
-                        pips 
-                      />
-                  </ListGroupItem>
-                  <ListGroupItem>
-                      <p class="fs-8 text-muted">Number of Epochs</p>
-                      <RangeSlider 
-                        bind:values={numEpochs} 
-                        min={2}
-                        max={100}
-                        range={false}
-                        float={true}
-                        step={1}
-                        pipstep={25}
-                        all={"label"}
-                        pips 
-                      />
-                  </ListGroupItem>
-                </ListGroup>
-              </Popover>
-              -->
-
-              <Button color={"light"} id="controlledBtn2j" size="sm">
-                <Icon name="image-fill" />
-              </Button>
-                <Popover
-                  bind:isOpen9={isOpen9}
-                  placement="right"
-                  target="controlledBtn2j"
-                  title="Thumbnail Crop Size"
-                >
-                  <FormGroup>
-                    {#each availableThumbnailSizes as size}
-                      <Input
-                        id="{size}"
-                        type="radio"
-                        bind:group={$thumbnailSize}
-                        value="{size}"
-                        label="{size}"
-                      />
-                    {/each}
-                </FormGroup>
-              </Popover>
-
-              <Button color={"light"} id="controlledBtn12j" size="sm">
-                <Icon name="diagram-3-fill" />
-              </Button>
-
-              <Popover
-                  bind:isOpen12={isOpenUncertain}
-                  placement="right"
-                  target="controlledBtn12j"
-                  title="Uncertainty Options">
-                  <FormGroup>
-                      <Label for="r1">General</Label>
-                      <Input id="c1" type="checkbox" label="Global brush enable" bind:checked={globalBrushEnabled} />
-                      <Input id="c2" type="checkbox" label="Show fixations only" bind:checked={fixationsOnlyEnabled} />
-                  </FormGroup>
-                  <FormGroup>
-                      <Label for="r1">Density Encoding</Label>
-                      <Input
-                        id="r3"
-                        type="radio"
-                        bind:group={densityEncoding}
-                        value="standard"
-                        label="Standard"
-                      />
-                      <Input
-                        id="r1"
-                        type="radio"
-                        bind:group={densityEncoding}
-                        value="overlap"
-                        label="Class Overlap"
-                      />
-                      <Input
-                        id="r2"
-                        type="radio"
-                        bind:group={densityEncoding}
-                        value="spread"
-                        label="Sample Spread"
-                      />
-                  </FormGroup>
-                  <FormGroup>
-                      <Label for="r1">Color Scale</Label>
-                      {#each DIVERGING_COLORSCALES as s}
-                        <Input
-                          id={s.name}
-                          type="radio"
-                          bind:group={colorScale}
-                          value={s.scale}
-                          label={s.name}
-                        />
-                      {/each}
-                  </FormGroup>
-              </Popover>
               </CardTitle>
               <CardSubtitle>
+                {#if lenseMode === "incoming"}
+                  <Badge rounded pill color="success">
+                    Lense modus - Incoming
+                    <Icon name="arrow-right" />
+                    <Icon name="arrow-left" />
+                  </Badge>
+                {:else}
+                  <Badge rounded pill color="danger">
+                    Lense modus - Outgoing
+                    <Icon name="arrow-left" />
+                    <Icon name="arrow-right" />
+                  </Badge>
+                {/if}
+                {#if $clusterDefinition['s'].assigned.length > 0}
+                    <span style="margin-left: 10px; margin-right: 10px;">|</span>
+                    Press 
+                    <Badge rounded pill color="primary">
+                      key c
+                    </Badge>
+                    to clear selection
+                {/if}
               </CardSubtitle>
             </CardHeader>
             <CardBody>
-              <EmbeddingCanvas heatmapOpacity={heatmapOpacity} overlapOpacity={overlapOpacity} scatterOpacity={scatterCanvasOpacity} colorScale={colorScale} densityEncoding={densityEncoding} globalBrushEnabled={globalBrushEnabled} fixationsOnlyEnabled={fixationsOnlyEnabled} on:brushed={() => {displayedCluster = 's'; fetchCentroids();}} thumbnailEntries={filterRanges(filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems), thresholdRange, sizeRange)}/>
+              <EmbeddingCanvas on:clearSelection={(e) => {sampleAggregated = [];}} on:lenseModeChanged={(e) => {lenseMode = e.detail.lenseMode}} lineOpacity={lineOpacity} lineWidth={lineWidth} overlapIntensity={overlapIntensity} selectedFid={selectedFid} heatmapOpacity={heatmapOpacity} connectionOpacity={lineMapOpacity} overlapOpacity={overlapOpacity} scatterOpacity={scatterCanvasOpacity} colorScale={DIVERGING_COLORSCALES[colorScale_name]} globalBrushEnabled={globalBrushEnabled} on:brushed={() => {displayedCluster = 's'; fetchCentroids();}} thumbnailEntries={filterRanges(filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems), thresholdRange)}/>
             </CardBody>
         </Card>
       </Row>
-      <!--
-      <Row class="g-0">
-      <Card>
-          <CardHeader>
-            <CardTitle>
-              Classifier predictions
-              on 
-              <Badge rounded pill color="primary">
-                {$clusterDefinition['c'].assigned.length}
-              </Badge>
-              fixations
-              <Button color={"light"} id="controlledBtn21j" size="sm">
-                <Icon name="gear-fill" />
-              </Button>
-                <Popover
-                  bind:isOpen={isOpen91}
-                  placement="right"
-                  target="controlledBtn21j"
-                  title="Uncertainty Threshold"
-                >
+    </Col>
+    <Col xs="2" class="justify-content-center">
+      <Accordion stayOpen>
+        <AccordionItem>
+          <div slot="header" style="line-height: 2;">
+            <h5 class="m-0">
+              {#if awaitingFetchedSamples}
+              <Spinner color="primary" size="sm"/>
+              {:else}
+                <Icon name="upload"/>
+              {/if}
+            Load Data
+            </h5>
+            <Progress multi style="margin: .5em 0px .5em 0px;">
+              <Progress bar color="primary" value={(count_total !== 0 ? (100*(count_loaded-labeledFixationCount)/count_total) : 0)}/>
+              <Progress bar color="warning" value={(count_total !== 0 ? (100*labeledFixationCount/count_total) : 0)}/>
+            </Progress>
+            <span style="color: #888888">
+            {count_loaded} of {count_total} fixations loaded ({(count_total !== 0 ? Math.round(100*count_loaded/count_total, 3) : 0) + "%"})
+            </span>
+          </div>
+
+          <div style="width: 100%;"><canvas id="barc" bind:this={barLabelStats}></canvas></div>
+
+          <p><b>Actions:</b></p>
+          <InputGroup>
+          <Button disabled={awaitingFetchedSamples} on:click={(e) => requestRecordings(chunkSize)} outline>
+              Load new fixations
+          </Button>
+          <Input
+          type="number"
+          name="number"
+          id="exampleNumber"
+          placeholder="sample size"
+          bind:value={chunkSize}
+          />
+          </InputGroup>
+
+        </AccordionItem>
+        <AccordionItem>
+          <div slot="header" style="line-height: 2;">
+            <h5 class="m-0">
+            <Icon name="bar-chart"/>
+            Visualization
+            </h5>
+            <span style="color: #888888">
+              Color and opacity settings
+            </span>
+          </div>
+            <p style="margin-top: 1rem;"><b>Layer opacities:</b></p>
+            <ListGroup>
+              <ListGroupItem>
+                  <p class="fs-8 text-muted">Scatter canvas opacity</p>
+                  <RangeSlider 
+                    bind:values={scatterCanvasOpacity} 
+                    min={0}
+                    max={1}
+                    range={false}
+                    float={true}
+                    step={.1}
+                    pipstep={10}
+                    all={"label"}
+                    pips 
+                  />
+              </ListGroupItem>
+              <ListGroupItem>
+                  <p class="fs-8 text-muted">Line canvas opacity</p>
+                  <RangeSlider 
+                    bind:values={lineMapOpacity} 
+                    min={0}
+                    max={1}
+                    range={false}
+                    float={true}
+                    step={.1}
+                    pipstep={10}
+                    all={"label"}
+                    pips 
+                  />
+              </ListGroupItem>
+              <ListGroupItem>
+                  <p class="fs-8 text-muted">Heatmap opacity</p>
+                  <RangeSlider 
+                    bind:values={heatmapOpacity} 
+                    min={0}
+                    max={1}
+                    range={false}
+                    float={true}
+                    step={.1}
+                    pipstep={10}
+                    all={"label"}
+                    pips 
+                  />
+              </ListGroupItem>
+              <ListGroupItem>
+                  <p class="fs-8 text-muted">Overlap canvas opacity</p>
+                  <RangeSlider 
+                    bind:values={overlapOpacity} 
+                    min={0}
+                    max={1}
+                    range={false}
+                    float={true}
+                    step={.1}
+                    pipstep={10}
+                    all={"label"}
+                    pips 
+                  />
+            </ListGroupItem>
+            </ListGroup>
+
+            <p style="margin-top: 1rem;"><b>Sample connector options:</b></p>
+            <ListGroup>
+              <ListGroupItem>
+                <p class="fs-8 text-muted">Line thickness</p>
                 <RangeSlider 
-                  bind:values={classifierThreshold} 
                   min={0}
-                  max={maxClassifierThreshold}
+                  max={5}
                   range={false}
                   float={true}
                   step={.1}
+                  pipstep={5}
+                  all={"label"}
+                  pips 
+                  on:stop={(e) => {lineWidth = e.detail.value;}}
+                />
+              </ListGroupItem>
+              <ListGroupItem>
+                <p class="fs-8 text-muted">Line opacity</p>
+                <RangeSlider 
+                  min={0}
+                  max={1}
+                  range={false}
+                  float={true}
+                  step={.01}
+                  pipstep={10}
+                  all={"label"}
+                  pips 
+                  on:stop={(e) => {lineOpacity = e.detail.value;}}
+                />
+              </ListGroupItem>
+            </ListGroup>
+
+            <p style="margin-top: 1rem;"><b>Overlap map options:</b></p>
+            <ListGroup>
+              <ListGroupItem>
+                <p><b>Colorscheme:</b></p>
+                <FormGroup>
+                      <Input
+                        id="colorscaleSelect"
+                        type="select"
+                        bind:value={colorScale_name}
+                      >
+                      {#each Object.keys(DIVERGING_COLORSCALES) as s}
+                        <option>{s}</option>
+                      {/each}
+                      </Input>
+                </FormGroup>
+              </ListGroupItem>
+
+              <ListGroupItem>
+                <p class="fs-8 text-muted">Intensity</p>
+                <RangeSlider 
+                  min={0}
+                  max={100}
+                  range={false}
+                  float={true}
+                  step={10}
+                  pipstep={5}
+                  all={"label"}
+                  pips 
+                  on:stop={(e) => {overlapIntensity = e.detail.value;}}
+                />
+              </ListGroupItem>
+            </ListGroup>
+
+            <p style="margin-top: 1rem;"><b>Other options:</b></p>
+            <FormGroup>
+                <Input id="c1" type="checkbox" label="Global brush enable" bind:checked={globalBrushEnabled} />
+                <Input id="c2" type="checkbox" label="Show fixations only" bind:checked={fixationsOnlyEnabled} />
+            </FormGroup>
+        </AccordionItem>
+        <AccordionItem>
+          <div slot="header" style="line-height: 2;">
+            <h5 class="m-0">
+            {#if awaitingTransform}
+            <Spinner color="primary" size="sm"/>
+            {:else}
+              <Icon name="map"/>
+            {/if}
+            2D Embedding
+            </h5>
+            <span style="color: #888888">
+              {#if transformParams !== undefined}
+                Current: <i>n_neighbors</i>={transformParams.n_neighbors}, <i>min_dist</i>={transformParams.min_dist}
+              {:else}
+                n/a
+              {/if}
+            </span>
+          </div>
+          <p><b>UMAP Parameters:</b></p>
+          <ListGroup>
+            <ListGroupItem>
+                <p class="fs-8 text-muted">Number of neighbors</p>
+                <RangeSlider 
+                  bind:values={numNeighbors} 
+                  min={2}
+                  max={100}
+                  range={false}
+                  float={true}
+                  step={1}
                   pipstep={25}
                   all={"label"}
                   pips 
                 />
-              </Popover>
-              <Button color={"light"} id="controlledBtn7j" size="sm">
-                <Icon name="image-fill" />
-              </Button>
-                <Popover
-                  bind:isOpen={isOpen97}
-                  placement="right"
-                  target="controlledBtn7j"
-                  title="Filter by Label"
-                >
-                  <FormGroup>
-                    {#each Object.keys(classifierLabelSelected) as label}
-                      <Input
-                        id="{label}"
-                        type="checkbox"
-                        bind:checked={classifierLabelSelected[label]}
-                        label="{label} ({countMaxLabels($clusterDefinition['c'].assigned, label)})"
-                      />
-                    {/each}
-                </FormGroup>
-              </Popover>
-            </CardTitle>
-          </CardHeader>
-          <CardBody>
-            <Row class="g-0" style="height: 120px;">
-              <Col xs="2">
-                <Card>
-                  <CardHeader>
-                    <CardSubtitle>
-                    Fixations with threshold <b>&lt;=</b> 
-                    <Badge rounded pill color="primary">
-                      {classifierThreshold}
-                    </Badge>
-                    </CardSubtitle>
-                  </CardHeader>
-                  <CardBody>
-                    <ButtonGroup size="sm">
-                      <Button outline color="success">Accept selected</Button>
-                      <Button outline color="danger">Reject selected</Button>
-                    </ButtonGroup>
-                  </CardBody>
-                </Card>
-              </Col>
-              <Col xs="10">
-                <FlowerIconList fids={
-                  $clusterDefinition['c'].assigned
-                  .filter(fid => $sampleDefinition[fid].confidence < classifierThreshold)
-                  .filter(fid => selectedMasked(classifierLabelSelected).includes(maxClassLabel(fid)))
-                } size={75}/>
-              </Col>
-            </Row>
-            <Row class="g-0" style="height: 120px;">
-              <Col xs="2">
-                <Card>
-                  <CardHeader>
-                    <CardSubtitle>
-                    Fixations with threshold <b>&gt;</b>
-                    <Badge rounded pill color="primary">
-                      {classifierThreshold}
-                    </Badge>
-                    </CardSubtitle>
-                  </CardHeader>
-                  <CardBody>
-                    <ButtonGroup size="sm">
-                      <Button outline color="success">Accept selected</Button>
-                     <Button outline color="danger">Reject selected</Button>
-                    </ButtonGroup>
-                  </CardBody>
-                </Card>
-              </Col>
-              <Col xs="10">
-                <FlowerIconList fids={
-                  $clusterDefinition['c'].assigned
-                  .filter(fid => $sampleDefinition[fid].confidence >= classifierThreshold)
-                  .filter(fid => selectedMasked(classifierLabelSelected).includes(maxClassLabel(fid)))
-              } size={75}/>
-              </Col>
-            </Row>
-          </CardBody>
-          </Card>
-      </Row>
-      -->
+            </ListGroupItem>
+            <ListGroupItem>
+                <p class="fs-8 text-muted">Minimum distance</p>
+                <RangeSlider 
+                  bind:values={minDistance} 
+                  min={0}
+                  max={1}
+                  range={false}
+                  float={true}
+                  step={0.05}
+                  pipstep={10}
+                  all={"label"}
+                  pips 
+                />
+            </ListGroupItem>
+          </ListGroup>
+          <p><b>Actions:</b></p>
+          <Button disabled={awaitingTransform} on:click={(e) => requestFitTransform()} outline>
+              Fit Transform
+          </Button>
+        </AccordionItem>
+        <AccordionItem>
+            <div slot="header" style="line-height: 2;">
+              <h5 class="m-0">
+              {#if (awaitingTraining || awaitingClassify)}
+              <Spinner color="primary" size="sm"/>
+              {:else}
+              <Icon name="layers"/>
+              {/if}
+              AOI Classifier
+              </h5>
+              <span style="color: #888888">
+                {#if trainStats !== undefined}
+                  Current validation accuracy : {Math.round(trainStats.val.acc.slice(-1)*100, 1)}% 
+                {:else}
+                  n/a
+                {/if}
+              </span>
+            </div>
+            {#if trainStats !== undefined}
+              <p><b>Training Performance:</b></p>
+              <div style="width: 100%;"><canvas bind:this={lineClassifierStats}></canvas></div>
+              <p><b>Average class uncertainty:</b></p>
+              <div style="width: 100%;"><canvas id="barc2" bind:this={barConfidence}></canvas></div>
+            {/if}
+
+          <p><b>Actions:</b></p>
+          <Button disabled={awaitingFetchedSamples} on:click={(e) => requestTrainClassifier()} outline>
+              Train Classifier
+          </Button>
+          <Button disabled={awaitingClassify} on:click={(e) => requestClassifyUnlabeled()} outline>
+                Classify <u>{$clusterDefinition['u'].assigned.length}</u> unlabeled instances
+          </Button>
+        </AccordionItem>
+      </Accordion>
     </Col>
 </Row>
 

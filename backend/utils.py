@@ -6,32 +6,96 @@ import json
 import gum
 import cv2
 import Img2Vec
+import os
+import matplotlib.cm as cm
 
+from matplotlib.colors import Normalize
 from tqdm import tqdm
 from pathlib import Path
 from scipy.stats import entropy
-from sklearn.neighbors import KNeighborsClassifier
 from scipy.spatial.distance import pdist
 from scipy.cluster.hierarchy import linkage, cut_tree
 from PIL import Image
 from tqdm import tqdm
 from gazeutils import load_gaze, utils
 from gazeutils.thumbnails import load_thumbnails
-from umap_pytorch import PUMAP, load_pumap
+
+
+def mse(img_1, img_2):
+    img_1 = img_1.astype(float) / 255
+    img_2 = img_2.astype(float) / 255
+
+    err_sq = (img_1- img_2) ** 2
+    return np.sqrt(err_sq).mean()
+
+def gaussian_kernel(l=5, sig=1.):
+    """\
+    creates gaussian kernel with side length `l` and a sigma of `sig`
+    """
+    ax = np.linspace(-(l - 1) / 2., (l - 1) / 2., l)
+    gauss = np.exp(-0.5 * np.square(ax) / np.square(sig))
+    kernel = np.outer(gauss, gauss)
+    return kernel / np.sum(kernel)
+
+
+def kde_splatting(points, ks, img):
+    cmap = cm.get_cmap('magma')
+
+    if (ks % 2) != 1:
+        raise ValueError('KDE kernel size must be odd!')
+
+    height, width, _ = img.shape
+    khs = ks // 2
+    sig = (ks-1) / 4
+
+    kernel = gaussian_kernel(l=ks, sig=sig)
+    density = np.zeros((height+ks, width+ks))
+
+    for xp, yp in points:
+        xp = np.clip(xp, 0, width-1).astype(int)
+        yp = np.clip(yp, 0, height-1).astype(int)
+
+        density[yp: yp+2*khs+1, xp: xp+2*khs+1] = density[yp: yp+2*khs+1, xp: xp+2*khs+1] + kernel
+
+    density = density[khs: -khs-1, khs: -khs-1]
+    density = Normalize(vmin=0, vmax=density.max())(density)
+
+    out = cmap(density) 
+    out = (out*255).astype(np.uint8)
+
+    out[..., 0] = out[..., 0]*density + img[..., 0]*(1-density)
+    out[..., 1] = out[..., 1]*density + img[..., 1]*(1-density)
+    out[..., 2] = out[..., 2]*density + img[..., 2]*(1-density)
+
+    return out.astype(np.uint8)
+
 
 
 def shannon_entropy(prob):
     return -1 * np.sum(prob * np.log2(prob))
 
 
+def pairwise_distances(features):
+    num_features = features.shape[0]
+    dist_mat = np.zeros((num_features, num_features))
+
+    for i in range(num_features):
+        for j in range(i+1, num_features):
+            dist_mat[i, j] = dist_mat[j, i] = np.linalg.norm(features[i]-features[j])
+    return dist_mat
+
+
+
 class Fixation:
-    def __init__(self, samples, fix_dir, thumbnail_dir) -> None:
+    def __init__(self, samples, fix_dir, thumbnail_dir, overlay_file) -> None:
         self.fix_dir = fix_dir
         self.samples = samples
         self.thumbnail_dir = thumbnail_dir
+        self.overlay_file = overlay_file
         self.labelDistr = {'u': 1.0}
         self.idx = samples.index[len(samples.index)//2]
         self.positions = []
+        self.positions_1d = []
 
     def make_thumbnail_dir(self, cropsize):
         thumbnail_dir = self.thumbnail_dir / cropsize / self.fix_dir
@@ -45,78 +109,85 @@ class Fixation:
     def reset_label_distribution(self):
         self.labelDistr = {'u': 1.0}
 
-    def fix_idx(self, cropsize):
-        features = self.sample_features(crop_size=cropsize, normalize=True, include_resampled=True)
+    def fixation_index(self, cropsize):
+        features = self.sample_features(crop_size=cropsize, normalize=True)
         sim = features @ features.T
         sim = .5 * (sim + 1)
         sample_scores = np.sum(sim, axis=1)
-        return np.argmax(sample_scores).item()
+        return np.argmax(sample_scores).item() * 1
 
+
+    def sample_paths2(self, cropsize):
+        return self.samples.index.map(lambda idx: self.thumbnail_dir / cropsize / self.fix_dir / f'img_{idx:02}.png')
 
     def fix_path(self, cropsize, absolute_path=True):
-        if absolute_path:
-            return self.thumbnail_dir / cropsize / self.fix_dir / f'img_{self.idx:02}.png'
-        else:
-            return Path(*self.fix_dir.parts[-2:]) / f'img_{self.idx:02}.png'
-
+        fix_idx = self.fixation_index(cropsize)
+        return list(self.sample_paths(cropsize, absolute_path))[fix_idx]
 
     def sample_paths(self, cropsize, absolute_path=True):
         if absolute_path:
-            return self.samples.index.map(lambda idx: self.thumbnail_dir / cropsize / self.fix_dir / f'img_{idx:02}.png')
+            return (self.thumbnail_dir / cropsize / self.fix_dir).glob('*.png')
         else:
-            return self.samples.index.map(lambda idx: str(Path(*self.fix_dir.parts[-2:]) / f'img_{idx:02}.png'))
+            return [str(Path(*p.parts[-3: ])) for p in (self.thumbnail_dir / cropsize / self.fix_dir).glob('*.png')]
 
 
-    def sample_feature(self, img_path, normalize=False, include_resampled=True):
-        feature_path = img_path.parent / f'vec_{img_path.stem[4:]}.npy'
-        vec = np.squeeze(np.load(feature_path)).T
-        if normalize:
-            vec = vec / np.linalg.norm(vec, ord=2, axis=0)
-        if not include_resampled:
-            vec = vec[:1]
-        return vec.T
+    def remove_duplicate_thumbnails(self, cropsize, threshold):
+        img_paths = list(self.sample_paths(f'{cropsize}x{cropsize}'))
+        imgs = [cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2GRAY) for p in img_paths]
 
-    def sample_features(self, crop_size, normalize=False, include_resampled=True):
+        num_imgs = len(imgs)
+        indices = list(range(num_imgs))
+
+        for i in range(num_imgs):
+            if i not in indices:
+                continue
+
+            for j in range(num_imgs):
+                if i == j or j not in indices:
+                    continue
+                if mse(imgs[i], imgs[j]) < threshold:
+                    indices.remove(j)
+
+        for idx in range(num_imgs):
+            if idx not in indices:
+                os.remove(img_paths[idx])
+        return len(indices) / num_imgs
+
+
+    def sample_features(self, crop_size, normalize=False):
         features = []
         for img_path in tqdm(self.sample_paths(crop_size), unit='image patch', desc='feature_extraction', disable=True):
             feature_path = img_path.parent / f'vec_{img_path.stem[4:]}.npy'
             vec = np.squeeze(np.load(feature_path)).T
             if normalize:
                 vec = vec / np.linalg.norm(vec, ord=2, axis=0)
-
-            if not include_resampled:
-                vec = vec[:1]
-
             features.append(vec)
-        return np.concatenate(features, axis=1).T
+        return np.stack(features, axis=1).T
+
 
     def json_dict(self, cropsize):
-        idx = self.fix_idx(cropsize)
-        #self.idx = self.samples.index[idx]
-
-        distances = np.linalg.norm(np.array(self.positions) - np.array(self.positions[idx]), axis=1)
+        fix_idx = self.fixation_index(cropsize)
+        distances = np.linalg.norm(np.array(self.positions) - np.array(self.positions[fix_idx]), axis=1)
         # Normalize distances to [0, 1]. 
         # The maximum distance is the diagonal from the top left (0, 0) corner to the bottom righter (1, 1) corner, which is sqrt(2)
         distances = distances / np.sqrt(2)
         distances = distances.tolist()
 
-        ranks = list(range(len(distances)))
-        ranks.sort(key=lambda idx: distances[idx])
-
-        return {'filename': str(self.fix_path(absolute_path=False, cropsize=cropsize)),
-                'filenames': self.sample_paths(absolute_path=False, cropsize=cropsize).tolist(),
+        return {
+                'filenames': self.sample_paths(absolute_path=False, cropsize=cropsize),
                 'positions': self.positions,
+                'positions_1d': self.positions_1d,
                 'labelDistr': self.labelDistr,
                 'distances': distances,
-                'distRanks': ranks,
-                'fix_idx': idx}
+                'fix_idx': fix_idx}
 
 
 class Recording:
-    def __init__(self, rec_dir, thumbnail_dir, gaze_config_file, resampling_args=None) -> None:
+    def __init__(self, rec_dir, thumbnail_dir, overlay_dir, gaze_config_file, resampling_args=None) -> None:
         self.gaze, self.cap = self.load_recording(rec_dir, gaze_config_file)
         self.rec_dir = rec_dir
         self.thumbnail_dir = thumbnail_dir
+        self.overlay_dir = overlay_dir
 
         if resampling_args is not None:
             self.gaze = gum.uncertainty_resampling(self.gaze, var=resampling_args['gaze_error_pix'], size=resampling_args['sampling_factor'])
@@ -124,7 +195,8 @@ class Recording:
 
         for fix_id, gaze_fix in self.gaze.groupby('FIXATION_ID'):
             fix_subdir = Path(rec_dir.stem) / f'{int(fix_id):02}'
-            self.fixations[f'{rec_dir.stem}_{int(fix_id):02}'] = Fixation(gaze_fix, fix_subdir, thumbnail_dir)
+            overlay_file = overlay_dir / f'{rec_dir.stem}_{int(fix_id):02}.png'
+            self.fixations[f'{rec_dir.stem}_{int(fix_id):02}'] = Fixation(gaze_fix, fix_subdir, thumbnail_dir, overlay_file)
 
 
     def load_recording(self, rec_dir, gaze_config_file):
@@ -146,6 +218,10 @@ class Recording:
         return gaze, cap
 
 
+    def remove_duplicate_thumbnails(self, cropsize, threshold):
+        for fix in tqdm(self.fixations.values(), unit='fixation', desc='remove_duplicate_thumbnails', disable=False):
+            removed_prop = fix.remove_duplicate_thumbnails(cropsize=cropsize, threshold=threshold)
+
     def fix_paths(self, absolute_path=True):
         return [f.fix_path(absolute_path) for f in self.fixations.values()]
 
@@ -164,7 +240,7 @@ class Recording:
         for fix in self.fixations.values():
             fix.make_thumbnail_dir(cropsize=f'{cropsize}x{cropsize}')
             samples.append(fix.samples)
-            paths.extend(fix.sample_paths(f'{cropsize}x{cropsize}'))
+            paths.extend(fix.sample_paths2(f'{cropsize}x{cropsize}'))
 
         gaze = pd.concat(samples)
         gaze['path'] = paths
@@ -175,9 +251,34 @@ class Recording:
         if gaze.empty:
             print(f'Thumbnails for recording {self.rec_dir} of size {cropsize}x{cropsize} exist already!')
 
-        for idx, img in enumerate(load_thumbnails(self.cap, gaze, cropsize=cropsize, dstsize=-1, crop_symmetric=False)):
-            cv2.imwrite(str(gaze.iloc[idx]['path']), img)
+        for idx, img in load_thumbnails(self.cap, gaze, cropsize=cropsize, dstsize=-1, crop_symmetric=False):
+            cv2.imwrite(str(gaze.loc[idx]['path']), img)
 
+
+    def create_overlays(self, size=200):
+        paths = []
+        indices = []
+        fix_samples = {}
+
+        for fix in self.fixations.values():
+            indices.append(fix.idx)
+            fix_samples[fix.idx] = fix.samples
+            paths.append(fix.overlay_file)
+
+        gaze = self.gaze.loc[indices]
+        gaze['path'] = paths
+
+        mask = gaze['path'].map(lambda p: not p.is_file())
+        gaze = gaze[mask]
+
+        if gaze.empty:
+            print(f'Overlays for recording {self.rec_dir} exist already!')
+
+        for idx, img in load_thumbnails(self.cap, gaze, cropsize=-1, dstsize=-1, crop_symmetric=False):
+            points = zip(fix_samples[idx]['POS_X'], fix_samples[idx]['POS_Y'])
+            out = kde_splatting(points, 255, img)
+            out = cv2.resize(out, (size, size), interpolation=cv2.INTER_AREA)
+            cv2.imwrite(str(gaze.loc[idx]['path']), out)
 
     def extract_features(self, cropsize, gaze_error_pix, batch_size=5):
         descriptor = Img2Vec.DeepImageDescriptor(crop_size=cropsize-gaze_error_pix, num_random_samples=batch_size)
@@ -192,15 +293,14 @@ class Recording:
             np.save(feature_path, features)
 
 
-def load_features(img_files, include_resampled=False):
+def load_features(img_files):
     features = []
     lengths = []
 
     for img_path in tqdm(img_files, unit='image patch', desc='feature_extraction'):
         feature_path = img_path.parent / f'vec_{img_path.stem[4:]}.npy'
         vec = np.squeeze(np.load(feature_path))
-        if not include_resampled:
-            vec = np.expand_dims(vec[0], axis=0)
+        vec = np.expand_dims(vec, axis=0)
         lengths.append(vec.shape[0])
         features.append(vec)
     return np.concatenate(features, axis=0), lengths
@@ -240,80 +340,10 @@ def cluster(selected_fix_id, num_clusters, fixations):
 
 
 def normalize_embedding(embedding):
-    #import matplotlib.pyplot as plt
-    #plt.hist(embedding.flatten(), bins=100, density=True)
-    #plt.show()
-
-    min_val = -10
-    #min_val = embedding.min()
-
-    max_val = 20
-    #max_val = embedding.max()
-
+    #min_val = -10
+    min_val = embedding.min()
+    #max_val = 20
+    max_val = embedding.max()
     normalized = (embedding-min_val) / (max_val-min_val)
     normalized = np.clip(normalized, 0, 1)
     return normalized
-
-
-def get_label_assignment(clusters, indices):
-    assignment = []
-    for idx in indices:
-        for label, cluster in clusters.items():
-            if idx in cluster['assigned']:
-                assignment.append(label)
-    
-    if len(indices) != len(assignment):
-        raise ValueError('ERROR: Some sample points are assigned to more than one label!')
-    return assignment
-
-
-def predict_labels(training_points, testing_points, training_labels):
-    knn = KNeighborsClassifier(n_neighbors=50).fit(training_points, training_labels)
-    kneighbors = knn.kneighbors(testing_points, return_distance=False)
-
-    new_labels = []
-    confidence = []
-
-    for neighbor_indices in kneighbors.tolist():
-        neighbor_labels = [training_labels[idx] for idx in neighbor_indices]
-        unique_labels, counts = np.unique(neighbor_labels, return_counts=True)
-
-        target_label = unique_labels[np.argmax(counts)]
-        new_labels.append(target_label.item())
-        confidence.append(entropy(counts/counts.sum()).item())
-        if confidence[-1] > 0:
-            print(confidence[-1])
-
-    return new_labels, confidence
-
-
-def get_assignment(labels, size):
-    assignment = np.ones(size) * -1
-    for idx, cluster in enumerate(labels.values()):
-        assignment[cluster['assigned']] = idx
-    return assignment
-
-
-
-def fix_label_assignment(fixations, labels):
-    fix_labels = {}
-    for fid in fixations.keys():
-        for label, v in labels.items():
-            if fid in v['assigned']:
-                fix_labels[fid] = label
-                break
-        else:
-            raise ValueError(f'Fixation with id {fid} has no assigned label!')
-    return fix_labels
-
-
-def labels_hex2bgr(labels):
-    colors = {}
-    def hex2bgr(hex_str):
-        r = hex_str[1:3]
-        g = hex_str[3:5]
-        b = hex_str[5:7]
-        return (int(b, 16), int(g, 16), int(r, 16))
-    for label, group in labels.items():
-        colors[label] = hex2bgr(group['color'])
-    return colors

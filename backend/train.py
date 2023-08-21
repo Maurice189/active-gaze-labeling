@@ -60,7 +60,7 @@ class FixationDataset(torch.utils.data.Dataset):
         vec_path, label = self.records[idx]
         label = torch.tensor(label, dtype=torch.int64)
         vec = np.squeeze(np.load(vec_path))
-        vec = vec[0]
+        #vec = vec[0]
         return torch.from_numpy(vec), label
 
     
@@ -110,10 +110,10 @@ def train_model(model, dataloaders, dataset_sizes, criterion, optimizer, schedul
                 scheduler.step()
 
             epoch_loss = running_loss / dataset_sizes[phase]
-            epoch_acc = running_corrects.double() / dataset_sizes[phase]
+            epoch_acc = running_corrects.double().item() / dataset_sizes[phase]
 
             phase_stats[phase]['loss'].append(epoch_loss)
-            phase_stats[phase]['acc'].append(epoch_acc.cpu())
+            phase_stats[phase]['acc'].append(epoch_acc)
 
             print(f'{phase} Loss: {epoch_loss:.4f} Acc: {epoch_acc:.4f}')
 
@@ -165,13 +165,11 @@ def train(fixations, labels, args, model=None):
 
     fixationDataset = FixationDataset(labels=labels, fixations=fixations, target_cropsizes=args['target_crop_sizes'])
     class_names = fixationDataset.classes
-    print(class_names)
 
     val_size = max(int(len(fixationDataset) * args['validation_split']), 1)
 
     dataset_train, dataset_val = torch.utils.data.random_split(fixationDataset, [len(fixationDataset)-val_size, val_size], generator=torch.Generator().manual_seed(42))
     dataset_sizes = {'train': len(dataset_train), 'val': len(dataset_val)}
-    print(dataset_sizes)
 
     dataloaders = {'train': torch.utils.data.DataLoader(dataset_train, batch_size=4, shuffle=True, num_workers=args['num_workers']), 
                    'val': torch.utils.data.DataLoader(dataset_val, batch_size=4, shuffle=False, num_workers=args['num_workers'])}

@@ -8,6 +8,7 @@ export const clusterDefinition = writable({
 });
 
 
+export let chunkId = writable(0);
 export const sampleDefinition = writable([]);
 export const colorScale = writable({});
 export const assignedLabels = writable([]);

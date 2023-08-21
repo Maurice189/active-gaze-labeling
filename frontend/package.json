@@ -3,11 +3,17 @@
   "version": "1.0.0",
   "dependencies": {
     "bootstrap": "^5.2.2",
+    "chartjs": "^0.3.24",
     "d3": "^7.6.1",
     "d3-force": "^3.0.0",
+    "d3-lasso": "^0.0.5",
     "fast-kde": "^0.2.1",
+    "flatbush": "^4.2.0",
+    "kd-tree-javascript": "^1.0.3",
     "rollup-plugin-postcss": "^4.0.2",
     "sirv-cli": "^0.4.4",
+    "static-kdtree": "^1.0.2",
+    "svelte-chartjs": "^3.1.2",
     "svelte-color-picker": "^1.0.7",
     "svelte-image": "^0.2.9",
     "sveltestrap": "^5.9.0"

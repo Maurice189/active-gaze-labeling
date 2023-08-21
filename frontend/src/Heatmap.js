@@ -58,8 +58,6 @@ function normalize_lightness(srcData, dstData) {
         maxLightness = Math.max(maxLightness, hsl[2]);
     } 
 
-    console.log(maxLightness);
-
     for (let pidx = 0; pidx < srcData.length; pidx += 4) {
         const hsl = rgb2hsl(srcData[pidx+0] / 255., srcData[pidx+1] / 255., srcData[pidx+2] / 255.);
         const rgb = hsl2rgb(hsl[0], hsl[1], hsl[2] / maxLightness);
@@ -135,56 +133,10 @@ export function createDensityMap2(samples, fids, kernel_size, width, height, zer
     return bufferData;
 }
 
-function sigmoid(x, k) {
-    return 1. / (1. + Math.exp(-k*x));
-}
-
 function clamp(x, a, b) {
     return Math.max(Math.min(x, b), a);
 }
 
-/*
-export function multiColoredDensity(data, coloredDensities, num_pixels) {
-    const colors = Object.keys(coloredDensities);
-    const densities = Object.values(coloredDensities);
-    const numDensities = densities.length;
-
-    for (let pidx = 0; pidx < num_pixels; pidx++) {
-        let pairwiseOverlap = 0.0;
-        let accumDensity = 0.0;
-        let maxdensIdx = 0;
-        let colorRGB;
-        let alpha;
-
-        for (let i = 0; i < numDensities; i++) {
-            accumDensity += densities[i][pidx];
-            maxdensIdx = densities[i][pidx] > densities[maxdensIdx][pidx] ? i : maxdensIdx;
-            for (let j = i+1; j < numDensities; j++) {
-                pairwiseOverlap += Math.sqrt(densities[i][pidx] * densities[j][pidx]);
-            }
-        }
-
-        pairwiseOverlap /= .5 * numDensities * (numDensities+1)
-
-        if (pairwiseOverlap > 0.0001) {
-            colorRGB = '#ffffff';
-            alpha = Math.sqrt(pairwiseOverlap) + .125;
-        }
-        else {
-            colorRGB = colors[maxdensIdx];
-            alpha = accumDensity;
-        }
-
-        colorRGB = d3.color(colorRGB);
-
-        data[4*pidx+0] = parseInt(colorRGB.r * accumDensity);
-        data[4*pidx+1] = parseInt(colorRGB.g * accumDensity);
-        data[4*pidx+2] = parseInt(colorRGB.b * accumDensity);
-        data[4*pidx+3] = parseInt(255 * alpha);
-    } 
-}
-*/
-
 export function multiColoredDensity(data, coloredDensities, num_pixels) {
     const colors = Object.keys(coloredDensities);
     const densities = Object.values(coloredDensities);
@@ -198,6 +150,8 @@ export function multiColoredDensity(data, coloredDensities, num_pixels) {
             accumDensity += densities[i][pidx];
             maxdensIdx = densities[i][pidx] > densities[maxdensIdx][pidx] ? i : maxdensIdx;
         }
+
+        accumDensity = Math.pow(accumDensity, .25);
 
         const colorRGB = d3.color(colors[maxdensIdx]);
 
@@ -214,36 +168,33 @@ function complementaryColor(hex_color) {
     return "#" + inverse.toString(16).slice(-6);
 }
 
+function sigmoid(x, k) {
+    const tmp = 1+Math.exp(-x*k);
+    return 1./tmp;
+}
 
-export function overlapMap(data, coloredDensities, num_pixels, colorScale, overlapThreshold = 0.005) {
-    const colors = Object.keys(coloredDensities);
+
+export function overlapMap(data, coloredDensities, num_pixels, colorScale, intensity=10) {
     const densities = Object.values(coloredDensities);
     const numDensities = densities.length;
 
     for (let pidx = 0; pidx < num_pixels; pidx++) {
         let pairwiseOverlap = 0.0;
-        let maxdensIdx = 0;
-
         for (let i = 0; i < numDensities; i++) {
-            maxdensIdx = densities[i][pidx] > densities[maxdensIdx][pidx] ? i : maxdensIdx;
             for (let j = i+1; j < numDensities; j++) {
-                pairwiseOverlap += Math.sqrt(densities[i][pidx] * densities[j][pidx]);
+                const p = densities[i][pidx];
+                const q = densities[j][pidx];
+                pairwiseOverlap += Math.sqrt(p * q);
             }
         }
 
-        pairwiseOverlap /= .5 * numDensities * (numDensities+1)
+        const alpha = clamp(pairwiseOverlap * intensity, 0, 1);
+        const colorRGB = d3.color(colorScale(alpha));
 
-        if (pairwiseOverlap > overlapThreshold) {
-            let alpha = Math.sqrt(Math.sqrt(pairwiseOverlap));
-            let colorRGB = colorScale(1-alpha);
-            //colorRGB = d3.interpolateOrRd(alpha);
-            colorRGB = d3.color(colorRGB);
-
-            data[4*pidx+0] = parseInt(colorRGB.r * alpha);
-            data[4*pidx+1] = parseInt(colorRGB.g * alpha);
-            data[4*pidx+2] = parseInt(colorRGB.b * alpha);
-            data[4*pidx+3] = parseInt((255 * alpha) + 180);
-        }
+        data[4*pidx+0] = parseInt(colorRGB.r);
+        data[4*pidx+1] = parseInt(colorRGB.g);
+        data[4*pidx+2] = parseInt(colorRGB.b);
+        data[4*pidx+3] = parseInt(255 * alpha);
     } 
 }
 

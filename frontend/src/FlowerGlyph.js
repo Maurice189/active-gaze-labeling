@@ -81,10 +81,9 @@
             let innerPetalPath = new Path2D();
             innerPetalPath.addPath(this.petal(angle), this.getAffineTransform(v(petalData.relValue)));
 
-            this.context.lineWidth = 1;
-            //this.context.fillStyle = petalData.color + '11';
-            this.context.fillStyle = '#bbbbbb';
-            this.context.strokeStyle = '#dddddd';
+            this.context.lineWidth = 1.5;
+            this.context.fillStyle = '#39383f';
+            this.context.strokeStyle = '#656469';
             this.context.fill(outerPetalPath);
             this.context.stroke(outerPetalPath);
 

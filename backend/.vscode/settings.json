@@ -3,5 +3,6 @@
         "cropsize",
         "savefile",
         "softmax"
-    ]
+    ],
+    "git.ignoreLimitWarning": true
 }
