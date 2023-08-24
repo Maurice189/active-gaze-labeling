@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from flask import Flask, send_from_directory, request
 from utils import *
-from train2 import train, load_model, predict, save_model
+from train import train, load_model, predict, save_model
 
 
 # ****************************************************************************
