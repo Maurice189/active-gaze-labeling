@@ -1,6 +1,6 @@
 <script>
     import { createEventDispatcher, onMount } from "svelte";
-    import { clusterDefinition, sampleDefinition, thumbnailSize, chunkId} from './stores.js';
+    import { clusterDefinition, sampleDefinition, thumbnailSize} from './stores.js';
     import {createDensityMap, multiColoredDensity, overlapMap} from './Heatmap'
     import * as d3 from 'd3';
     import {Flower} from './FlowerGlyph'
@@ -11,7 +11,6 @@
     export let lineWidth = 2.5;
     export let selectedFid = {'fid': null, 'show': false};
     export let colorScale;
-    export let globalBrushEnabled = false;
     export let scatterOpacity = 1.0;
     export let connectionOpacity = 1.0;
     export let overlapOpacity = 1.0;
@@ -19,10 +18,12 @@
     export let thumbnailEntries;
     export let overlapIntensity = 10;
     export let lineOpacity = 0.1;
+    export let fullBrushEnable = false;
 
+    let spatial_fids;
     let enableSelection = false;
-    let spatialIndex;
-    let spatialIndex2;
+    let spatialIndexFix;
+    let spatialIndexSamples;
     let index_ranges;
     let lenseActivated = true;
     let lenseInverted = false;
@@ -78,16 +79,14 @@
         lineContext.clearRect(0, 0, width, height);
 
         if (selectedFid.show) {
-            const target_index = Object.keys($sampleDefinition).indexOf(selectedFid.fid);
-            drawLines(lineContext, [target_index], lineWidth, lineOpacity);
+            drawLines(lineContext, [selectedFid.fid], lineWidth, lineOpacity);
             drawThumbnailCircular2(selectedFid.fid, 100);
         }
         else {
-            const fids = Object.keys($sampleDefinition);
-            const fix_indices = $clusterDefinition['s'].assigned.map(fid => fids.indexOf(fid));
-
             clearThumbnailCanvas();
-            drawLines(lineContext, fix_indices.filter(idx => $sampleDefinition[fids[idx]].chunk_id === $chunkId), lineWidth, lineOpacity);
+            //const fids = Object.keys($sampleDefinition);
+            //const fix_indices = $clusterDefinition['s'].assigned.map(fid => fids.indexOf(fid));
+            //drawLines(lineContext, fix_indices.filter(idx => $sampleDefinition[fids[idx]].brushable), lineWidth, lineOpacity);
         }
     } 
 
@@ -99,22 +98,19 @@
 
     $: if (scatterCanvas) {
         const start = Date.now();
-        const fixationCount = Object.keys($sampleDefinition).length;
-        let sampleCount = 0;
 
-        for (const entry of Object.values($sampleDefinition)) {
-            sampleCount += Math.ceil(entry.positions.length / 1);
-        }
+        spatial_fids = Object.keys($sampleDefinition).filter(fid => $sampleDefinition[fid].brushable || fullBrushEnable);
+        const sampleCount = spatial_fids.map(fid => $sampleDefinition[fid].positions.length).reduce((a,b) => a + b, 0);
 
-        sampleCount -= fixationCount;
+        if (spatial_fids.length > 0) {
+            spatialIndexFix = new Flatbush(spatial_fids.length);
+            spatialIndexSamples = new Flatbush(sampleCount - spatial_fids.length);
 
-        if (fixationCount > 0) {
-            spatialIndex = new Flatbush(fixationCount);
-            spatialIndex2 = new Flatbush(sampleCount);
+            connections = precomputeLineData();
+            index_ranges = precomputeSpatialIndices(connections, spatial_fids);
 
-            [connections, index_ranges] = precomputeLineData()
-            spatialIndex.finish()
-            spatialIndex2.finish()
+            spatialIndexFix.finish()
+            spatialIndexSamples.finish()
         }
         
         scatterContext = scatterCanvas.getContext('2d');
@@ -166,35 +162,29 @@
 
 
     $: if (brush_coords.length === 2) {
-        let fixation_ids = [];
-        const fids = Object.keys($sampleDefinition);
+        const fids = spatial_fids;
+        let fixation_indices = [];
 
         lineContext.clearRect(0, 0, width, height);
         scatterContext.clearRect(0, 0, width, height);
 
-        if (!lenseInverted && spatialIndex) {
-            const withinFixIndices = spatialIndex.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
-            fixation_ids = withinFixIndices.map(idx => fids[idx]);
-            drawLines(lineContext, withinFixIndices.filter(idx => $sampleDefinition[fids[idx]].chunk_id === $chunkId), lineWidth, lineOpacity);
+        if (!lenseInverted && spatialIndexFix) {
+            fixation_indices = spatialIndexFix.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
         }
 
-        if (lenseInverted && spatialIndex2) {
-            const withinFixIndices = spatialIndex.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
-            const withinSamplesIndices = spatialIndex2.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
+        if (lenseInverted && spatialIndexSamples) {
+            const withinFixIndices = spatialIndexFix.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
+            const withinSamplesIndices = spatialIndexSamples.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
 
             let originFixIndices = withinSamplesIndices.map(idx => find_index(index_ranges, idx));
             originFixIndices = [...new Set(originFixIndices)];
-            originFixIndices = originFixIndices.filter(x => !withinFixIndices.includes(x));
-            fixation_ids = originFixIndices.map(idx => fids[idx]);
-            drawLines(lineContext, originFixIndices.filter(idx => $sampleDefinition[fids[idx]].chunk_id === $chunkId), lineWidth, lineOpacity);
+            fixation_indices = originFixIndices.filter(x => !withinFixIndices.includes(x));
         }
 
-        $clusterDefinition['s'].assigned = fixation_ids;
-        dispatch('brushed');
-
-        //enableSelection = true;
+        //drawLines(lineContext, fixation_indices.filter(idx => $sampleDefinition[fids[idx]].brushable), lineWidth, lineOpacity);
+        $clusterDefinition['s'].assigned = fixation_indices.map(idx => fids[idx]).filter(fid => $sampleDefinition[fid].brushable || fullBrushEnable);
         lenseActivated = false;
-        //drawScatter(scatterContext, fixation_ids, false);
+        dispatch('brushed');
     }
 
 
@@ -274,16 +264,17 @@
     }
 
 
-    function drawLines(ctx, indices, lineWidth=2.5, alpha=0.1) {
+    function drawLines(ctx, fids, lineWidth=2.5, alpha=0.1) {
         ctx.lineWidth = lineWidth;
         ctx.globalAlpha = alpha;
-        for (const idx of indices) {
-            for (const l of connections[idx]) {
+
+        for (const fid of fids) {
+            const conn = connections[fid];
+            for (const l of conn.lines) {
                 ctx.strokeStyle = l.strokeStyle;
                 ctx.beginPath();
-                ctx.moveTo(l.src_x, l.src_y);
+                ctx.moveTo(conn.src_x, conn.src_y);
                 ctx.lineTo(l.dst_x, l.dst_y);
-                ctx.closePath()
                 ctx.stroke();
             }
         }
@@ -299,25 +290,42 @@
         return Math.pow(x, b);
     }
 
+    function precomputeSpatialIndices(connections, target_fids) {
+        let index_ranges = [0];
+
+        for (const [fid, conn] of Object.entries(connections)) {
+            if (!target_fids.includes(fid)) {
+                continue;
+            }
+
+            spatialIndexFix.add(conn.src_x, conn.src_y, conn.src_x+1, conn.src_y+1);
+            for (const line of conn.lines) {
+                spatialIndexSamples.add(line.dst_x, line.dst_y, line.dst_x+1, line.dst_y+1);
+            }
+            const last_index = index_ranges[index_ranges.length-1];
+            index_ranges.push(last_index + conn.lines.length);
+        }
+        return index_ranges;
+    }
+
     function precomputeLineData() {
-        let all_dists = [];
-        for (const sample of Object.values($sampleDefinition)) {
-            all_dists = all_dists.concat(sample.distances);
+        const fids = Object.keys($sampleDefinition);
+        let all_distances = [];
+        let connections = {};
+
+        for (const fid of fids) {
+            all_distances = all_distances.concat($sampleDefinition[fid].distances);
         }
 
-        const sorted_dists = Array.from(all_dists).sort((a, b) => a - b);
+        const sorted_dists = Array.from(all_distances).sort((a, b) => a - b);
 
-        let index_ranges = [0];
-        let connections = [];
-
-        for (const [fid, entry] of Object.entries($sampleDefinition)) {
+        for (const fid of fids) {
+            const entry = $sampleDefinition[fid]
             const distances = entry.distances;
             const fixPosX = xscale(entry.positions[entry.fixation_index][0]);
             const fixPosY = yscale(entry.positions[entry.fixation_index][1]);
 
             let fix_lines = [];
-            let count = 0;
-
             for (let idx = 0; idx < entry.positions.length; idx += 1) {
                 if (idx === entry.fixation_index)
                     continue;
@@ -329,18 +337,11 @@
                 const alpha = 1 - transferFnPower(relative_rank, 0.15);
                 const color = d3.color(d3.interpolateYlOrRd(alpha)).formatHex();
 
-                fix_lines.push({'src_x': fixPosX, 'src_y': fixPosY, 'dst_x': px, 'dst_y': py, 'strokeStyle': color})
-                spatialIndex2.add(px, py, px+1, py+1);
-                count++;
+                fix_lines.push({'dst_x': px, 'dst_y': py, 'strokeStyle': color})
             }
-
-            const last_index = index_ranges[index_ranges.length-1];
-            index_ranges.push(last_index + count);
-
-            connections.push(fix_lines);
-            spatialIndex.add(fixPosX, fixPosY, fixPosX+1, fixPosY+1);
+            connections[fid] = {'src_x': fixPosX, 'src_y': fixPosY, 'lines': fix_lines};
         }
-        return [connections, index_ranges]
+        return connections
     }
 
 
@@ -358,7 +359,7 @@
                     ctx.lineWidth = 0.5;
 
                     if (selection.includes(fid) === selection_included) {
-                        if (entry.chunk_id === $chunkId || entry.label === 'u') {
+                        if (entry.brushable || fullBrushEnable) {
                             ctx.fillStyle = color + "ff";
                             drawStarGlyph(ctx, px, py, 5, 2, 4);
                         }
@@ -371,7 +372,7 @@
                         }
                     }
                     else {
-                        ctx.fillStyle = color + "44";
+                        ctx.fillStyle = color + "88";
                         ctx.beginPath();
                         ctx.arc(px, py, 1, 0, 2 * Math.PI);
                         ctx.stroke()
@@ -481,7 +482,6 @@
             img.src = "./thumbnails/" + $thumbnailSize + "/" + $sampleDefinition[target_fid].filenames[sample_idx];
             sample_idx += sample_step;
         }
-
     }
 
     function getFlowerData(fid) {
@@ -525,7 +525,7 @@
             img.onload = () => {
                 if ($sampleDefinition[fid].label.substring(0, 2) === 't_') {
                     new Flower(thumbnailContext, img, px, py, 45, getFlowerData(fid), 
-                                        {symmetryFactor: .5, widthToLengthRatio: 1.1})
+                                        {symmetryFactor: .5, widthToLengthRatio: 1.1, color: "dark"})
                                         .draw();
                 }
                 else {
@@ -550,13 +550,13 @@
 
     function updateThumbnails() {
         const currentMs = Date.now();
-        if (spatialIndex && lenseActivated && (currentMs - lastMouseMoveEventTimeMs > 300) && (currentMs - lastMouseMoveEventTimeMs < 600)) {
+        if (spatialIndexFix && lenseActivated && (currentMs - lastMouseMoveEventTimeMs > 300) && (currentMs - lastMouseMoveEventTimeMs < 600)) {
             const mx = lastMouseMoveEvent.layerX;
             const my = lastMouseMoveEvent.layerY;
 
-            const fids = Object.keys($sampleDefinition);
-            const neighborIds = spatialIndex.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
-            const targetFids = neighborIds.map(idx => fids[idx]).filter(fid => ($sampleDefinition[fid].chunk_id === $chunkId));
+            const fids = spatial_fids;
+            const neighborIds = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
+            const targetFids = neighborIds.map(idx => fids[idx]).filter(fid => $sampleDefinition[fid].brushable || fullBrushEnable);
 
             drawThumbnailsCircular(thumbnailContext, targetFids, mx, my, circleRadius);
         }
@@ -571,7 +571,6 @@
         return arr.length-1;
     }
 
-
     function handleMouseEvent(e) {
         if (!lenseActivated) {
             return;
@@ -579,26 +578,25 @@
 
         const mx = e.layerX;
         const my = e.layerY;
-        const fids = Object.keys($sampleDefinition);
+        const fids = spatial_fids;
 
         thumbnailContext.clearRect(0, 0, width, height);
         scatterContext.clearRect(0, 0, width, height);
         lineContext.clearRect(0, 0, width, height);
 
         drawFilledArc(lineContext, mx, my, circleRadius, lenseInverted ? '#1d1616' : '#16161d');
-        const interior_radius = circleRadius;
 
-        if (!lenseInverted && spatialIndex) {
-            const withinFixIndices = spatialIndex.search(mx - interior_radius, my - interior_radius, mx + interior_radius, my + interior_radius).filter(idx => selectedFids.includes(fids[idx]) || !enableSelection);
-            const targetFids = withinFixIndices.map(idx => fids[idx]);
+        if (!lenseInverted && spatialIndexFix) {
+            const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius).filter(idx => selectedFids.includes(fids[idx]) || !enableSelection);
+            const targetFids = withinFixIndices.map(idx => spatial_fids[idx]);
 
             drawScatter(scatterContext, targetFids, false);
-            drawLines(lineContext, withinFixIndices.filter(idx => $sampleDefinition[fids[idx]].chunk_id === $chunkId), lineWidth, lineOpacity);
+            drawLines(lineContext, targetFids, lineWidth, lineOpacity);
         }
 
-        if (lenseInverted && spatialIndex2) {
-            const withinFixIndices = spatialIndex.search(mx - interior_radius, my - interior_radius, mx + interior_radius, my + interior_radius)
-            const withinSamplesIndices = spatialIndex2.search(mx - interior_radius, my - interior_radius, mx + interior_radius, my + interior_radius)
+        if (lenseInverted && spatialIndexSamples) {
+            const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
+            const withinSamplesIndices = spatialIndexSamples.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
 
             let originFixIndices = withinSamplesIndices.map(idx => find_index(index_ranges, idx));
             originFixIndices = [...new Set(originFixIndices)];
@@ -607,7 +605,7 @@
             const originFixIds = originFixIndices.map(idx => fids[idx]);
 
             drawScatter(scatterContext, originFixIds, false);
-            drawLines(lineContext, originFixIndices.filter(idx => $sampleDefinition[fids[idx]].chunk_id === $chunkId), lineWidth, lineOpacity);
+            drawLines(lineContext, originFixIds, lineWidth, lineOpacity);
         }
 
         lastMouseMoveEventTimeMs = Date.now();
@@ -649,7 +647,6 @@
 
             scatterContext.clearRect(0, 0, width, height);
             drawScatter(scatterContext, []);
-
             dispatch('clearSelection');
         }
     }

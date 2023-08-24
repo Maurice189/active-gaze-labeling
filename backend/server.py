@@ -8,12 +8,14 @@ from datetime import datetime
 from pathlib import Path
 from flask import Flask, send_from_directory, request
 from utils import *
-from train import train, load_model, predict, save_model
+from train2 import train, load_model, predict, save_model
 
 
 # ****************************************************************************
 
+#PUBLIC_DIR = Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public\\\PupilArtGallery')
 PUBLIC_DIR = Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public\\\Kunstausstellung')
+
 FRONTEND_DIR = Path('C:\\Users\\kochme\Projects\\active-gaze-labeling\\frontend')
 
 TARGET_CROP_SIZE = '175x175'
@@ -44,6 +46,8 @@ app = Flask(__name__, root_path=(FRONTEND_DIR).absolute())
 class DefaultTransformer:
     def __init__(self, n_components=2) -> None:
         self.n_components = n_components
+        self.min_dist = -1
+        self.n_neighbors = -1
 
     def transform(self, X):
         return (np.random.random((X.shape[0], self.n_components)) * 30) - 10
@@ -174,17 +178,17 @@ class AppState:
         return fix_prob
 
 
-    def train_classifier(self, train_fids, labels):
+    def train_classifier(self, train_fids, labels, params):
         train_fix = {fid: fix for (fid, fix) in self.fixations.items() if fid in train_fids}
         out_file = datetime.now().strftime("%d_%m_%Y - %H_%M_%S")
         out_file = CLASSIFIER_DIR / (out_file + '.pth')
 
         self.classifier_model, self.classifier_info = train(train_fix, labels, {
             'target_crop_sizes': [TARGET_CROP_SIZE],
-            'validation_split': .1,
-            'num_workers': 1,
+            'validation_split': params['validation_split'],
+            'num_workers': params['num_workers'],
             'out_path': out_file,
-            'num_epochs': 4
+            'num_epochs': params['num_epochs']
         })
 
         self.classifier_info['colors'] = {l: g['color'] for l, g in labels.items()}
@@ -277,6 +281,10 @@ def base():
 
 @app.route("/<path:path>")
 def home(path):
+    if path == "FlowerGlyph.js":
+        return send_from_directory('src', 'FlowerGlyph.js', mimetype='text/javascript')
+    if path == "flower.html":
+        return send_from_directory('src', 'flower.html')
     return send_from_directory('public', path)
 
 
@@ -376,6 +384,7 @@ def requestLoadClassifier(path):
     return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'val': state.classifier_info['phase_stats']['val']}
 
 
+
 @app.route('/loadTransform/<path:path>', methods=['GET', 'POST'])
 def requestLoadTransform(path):
     global state
@@ -421,8 +430,9 @@ def request_cluster():
 @app.route('/trainClassifier', methods=['GET', 'POST'])
 def requestTrainClassifier():
     content = request.json
-    state.train_classifier(content['train_fids'], content['labels'])
-    return {}
+    state.train_classifier(content['train_fids'], content['labels'], params=content['params'])
+    print(state.classifier_info['phase_stats']['train'])
+    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'val': state.classifier_info['phase_stats']['val']}
 
 
 @app.route('/classifyFixations', methods=['GET', 'POST'])

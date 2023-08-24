@@ -17,7 +17,7 @@
                                  parseInt(size/2), 
                                  parseInt(size/2), 
                                  entry.flowerData, 
-                                 {symmetryFactor: .5, widthToLengthRatio: 1.1})
+                                 {symmetryFactor: .5, widthToLengthRatio: 1.1, color: "light"})
                                  .draw();
         };
         img.src="./overlays/" + entry.idx + ".png"

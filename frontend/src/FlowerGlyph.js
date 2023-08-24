@@ -1,23 +1,10 @@
-    function roundedImage(ctx, x, y, width, height, radius) {
-        ctx.beginPath();
-        ctx.moveTo(x + radius, y);
-        ctx.lineTo(x + width - radius, y);
-        ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-        ctx.lineTo(x + width, y + height - radius);
-        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-        ctx.lineTo(x + radius, y + height);
-        ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-        ctx.lineTo(x, y + radius);
-        ctx.quadraticCurveTo(x, y, x + radius, y);
-        ctx.closePath();
-    }
-
-    export function Flower(context, img, centerX, centerY, radius, flowerPetalsData, styleParams = {widthToLengthRatio: 1.0, symmetryFactor: 1.0}){
+    export function Flower(context, img, centerX, centerY, radius, flowerPetalsData, styleParams = {widthToLengthRatio: 1.0, symmetryFactor: 1.0, color: "light"}){
         this.context = context;
         this.centerX = centerX;
         this.centerY = centerY;
         this.radius = radius;
         this.img = img;
+        this.color = styleParams.color;
 
         this.flowerPetalsData = flowerPetalsData;
         this.symmetryFactor = styleParams.symmetryFactor;
@@ -50,6 +37,20 @@
                 Q ${dx*length*s-nx*width/2} ${dy*length*s-ny*width/2} 0 0 Z`);
     }
   
+    function roundedImage(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + width - radius, y);
+        ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+        ctx.lineTo(x + width, y + height - radius);
+        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        ctx.lineTo(x + radius, y + height);
+        ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+    }
+
             
     Flower.prototype.draw = function(){
         const imgRadius = this.radius * 1;
@@ -58,37 +59,40 @@
         for (let n = 0; n < this.numPetals; n++) {
             const angle = 2 * Math.PI * n / this.numPetals;
             const petalData = this.flowerPetalsData[labels[n]];
+            console.info(petalData);
 
             let v = (x) => {
-                if (x <= .05) {
+                if (x < 0.1)
                     return 0;
-                }
-                if (x <= .25) {
-                    return .6;
-                }
-                if (x <= .5) {
-                    return .75;
-                }
-                if (x <= .95) {
-                    return .85;
-                }
-                return 1;
+                return 0.5 + x*0.5;
             };
 
             let outerPetalPath = new Path2D();
             outerPetalPath.addPath(this.petal(angle), this.getAffineTransform(1.0));
 
             let innerPetalPath = new Path2D();
-            innerPetalPath.addPath(this.petal(angle), this.getAffineTransform(v(petalData.relValue)));
+            innerPetalPath.addPath(this.petal(angle), this.getAffineTransform(1.0));
 
             this.context.lineWidth = 1.5;
-            this.context.fillStyle = '#39383f';
-            this.context.strokeStyle = '#656469';
+            this.context.fillStyle = this.color === "light" ? '#cccccc' : '#39383f';
+            this.context.strokeStyle = this.color === "light" ? '#aaaaaa' : '#656469';
             this.context.fill(outerPetalPath);
             this.context.stroke(outerPetalPath);
 
+            this.context.save();
+
+            this.context.beginPath();
+            this.context.translate(this.centerX, this.centerY);
+            this.context.rotate(angle);
+            this.context.translate(-this.radius*v(petalData.relValue), -250);
+            this.context.rect(0, 0, this.radius*2*v(petalData.relValue), 500);
+            this.context.setTransform(1, 0, 0, 1, 0, 0);
+
+            this.context.clip();
             this.context.fillStyle = petalData.color + 'ff';
             this.context.fill(innerPetalPath);
+            this.context.closePath();
+            this.context.restore();//push current state into canvas
         }
         this.context.save()
         roundedImage(this.context, this.centerX-imgRadius/2, this.centerY-imgRadius/2, imgRadius, imgRadius, imgRadius * 0.55);

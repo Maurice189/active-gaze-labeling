@@ -18,7 +18,27 @@
     });
     */
   }
+
   const dispatch = createEventDispatcher();
+  let isActive = false;
+  let currFid = null;
+  let t = 0;
+
+  function getFid(tc, fid, activeFid) {
+    if (fid !== activeFid)
+      return fid;
+
+    const [rec_id, fid_id] = fid.split('_');
+    const tf = parseInt(fid_id) + tc - 2;
+    return rec_id + "_" + tf;
+  }
+
+
+  setInterval(function(){ 
+    if (isActive) {
+      t = (t + 1) % 5;;
+    }
+  }, 500);
 
 </script>
 <Row class="g-0">
@@ -55,12 +75,13 @@
                       </DropdownItem>
                     </DropdownMenu>
                   </ButtonDropdown>
+                          src="./overlays/{entry.idx}.png"
                 -->
               </Col>
               <Col xs="4" class="justify-content-center">
                 <!-- svelte-ignore a11y-click-events-have-key-events -->
                   <Row class="justify-content-center">
-                    <div style="width: 150px;" on:click={() => {$SelectedItems[entry.idx] = !$SelectedItems[entry.idx]}} on:mouseenter={dispatch('itemHovered', {'fid': entry.idx})} on:mouseleave={dispatch('itemHoveredExit', {'fid': entry.idx})}>
+                    <div style="width: 150px;" on:click={() => {$SelectedItems[entry.idx] = !$SelectedItems[entry.idx]}} on:mouseenter={() => {isActive = true; currFid = entry.idx; dispatch('itemHovered', {'fid': entry.idx})}} on:mouseleave={(e) => {isActive = false; t = 0; dispatch('itemHoveredExit', {'fid': entry.idx})}}>
                       {#if $sampleDefinition[entry.idx].label.substring(0, 2) === "t_"}
                         <FlowerIcon enabled={$SelectedItems[entry.idx]} entry={entry} size={145}/>
                       {:else}
@@ -70,7 +91,7 @@
                           style="opacity: {$SelectedItems[entry.idx] ? 1.0 : 0.25}; border: none; border-radius: 50%; background-color: {$clusterDefinition[$sampleDefinition[entry.idx].label].color};"
                           thumbnail
                           alt="{entry.idx}"
-                          src="./overlays/{entry.idx}.png"
+                          src="./overlays/{getFid(t, entry.idx, currFid)}.png"
                         />
                       {/if}
                     </div>

@@ -151,9 +151,7 @@ def predict(model, inputs):
 
     with torch.no_grad():
         inputs =  torch.from_numpy(inputs).to(device)
-        #print(inputs.shape)
         outputs = model(inputs)
-        #print(outputs.shape)
 
         prob = torch.nn.functional.softmax(outputs, dim=1)
         _, pred = torch.max(outputs, 1)
