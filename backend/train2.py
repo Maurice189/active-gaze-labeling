@@ -48,17 +48,8 @@ class FixationDataset(torch.utils.data.Dataset):
                 if fid in labels[c]['assigned']:
                     for cropsize in target_cropsizes:
                         feature_paths = [p.parent / f'vec_{p.stem[4:]}.npy' for p in fixations[fid].sample_paths(cropsize)]
-
-                        if len(feature_paths) > num_samples2:
-                            step = len(feature_paths) // num_samples2
-                            feature_paths = feature_paths[::step]
-
-                        elif len(feature_paths) < num_samples2:
-                            step = np.ceil(num_samples2 / len(feature_paths)).astype(int)
-                            feature_paths = np.tile(feature_paths, step)
-
-                        feature_paths = feature_paths[:num_samples2]
-                        self.records.append((feature_paths, class_idx))
+                        indices = fixations[fid].get_clusters(cropsize, num_samples2)
+                        self.records.append(([feature_paths[idx] for idx in indices], class_idx))
                     break
 
     def __len__(self):
@@ -68,6 +59,7 @@ class FixationDataset(torch.utils.data.Dataset):
         vec_paths, label = self.records[idx]
         label = torch.tensor(label, dtype=torch.int64)
 
+        vec_paths = np.random.permutation(vec_paths)
         vecs = [np.squeeze(np.load(p)) for p in vec_paths]
         vecs = np.stack(vecs, axis=0)
         #print(vecs.shape)

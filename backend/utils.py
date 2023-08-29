@@ -15,6 +15,7 @@ from pathlib import Path
 from scipy.stats import entropy
 from scipy.spatial.distance import pdist
 from scipy.cluster.hierarchy import linkage, cut_tree
+from sklearn.cluster import KMeans
 from PIL import Image
 from tqdm import tqdm
 from gazeutils import load_gaze, utils
@@ -109,12 +110,31 @@ class Fixation:
     def reset_label_distribution(self):
         self.labelDistr = {'u': 1.0}
 
+
+    def get_clusters(self, cropsize, n_clusters):
+        features = self.sample_features(crop_size=cropsize, normalize=True)
+
+        k = min(features.shape[0], n_clusters)
+        kmeans = KMeans(n_clusters=k).fit(features)
+
+        assignment = kmeans.labels_.tolist()
+        centroid_indices = [assignment.index(l) for l in range(k)]
+        out = centroid_indices.copy()
+
+        idx = 0
+        while len(out) < n_clusters:
+            out.append(centroid_indices[idx])
+            idx = (idx + 1) % k
+
+        return out
+
+
     def fixation_index(self, cropsize):
         features = self.sample_features(crop_size=cropsize, normalize=True)
         sim = features @ features.T
         sim = .5 * (sim + 1)
         sample_scores = np.sum(sim, axis=1)
-        return np.argmax(sample_scores).item() * 1
+        return np.argmax(sample_scores).item()
 
 
     def sample_paths2(self, cropsize):

@@ -140,6 +140,18 @@ class AppState:
             self.classifier_info['phase_stats']['val']['acc'] = [x for x in self.classifier_info['phase_stats']['val']['acc']]
         return success
 
+    def foo(self, count, num_samples):
+        x = range(count)
+
+        if count > num_samples:
+            step = count // num_samples
+            x = x[::step]
+
+        elif count < num_samples:
+            step = np.ceil(num_samples / count).astype(int)
+            x = np.tile(x, step)
+
+        return x[:num_samples]
 
     def classify_fixations(self, test_fids):
         model = self.classifier_model
@@ -158,7 +170,10 @@ class AppState:
             inp = self.fixations[fid].sample_features(TARGET_CROP_SIZE)
 
             for idx in range(len(paths)):
-                _, pred = predict(model, inp[idx: idx+1])
+                x = np.stack((inp[idx], inp[idx], inp[idx], inp[idx], inp[idx], inp[idx]), axis=0)
+                x = np.expand_dims(x, axis=0)
+
+                _, pred = predict(model, x)
                 all_pred.extend(pred)
 
                 label_indices, label_counts = np.unique(pred, return_counts=True)
@@ -167,9 +182,18 @@ class AppState:
                 prob = [count / np.sum(label_counts) for count in label_counts]
                 per_gaze_pred[paths[idx]] = {'max_label': trained_classes[max_label_idx], 'entropy': shannon_entropy(prob)}
 
+
+            sample_indices = self.fixations[fid].get_clusters(TARGET_CROP_SIZE, 6)
+            x = np.stack([inp[idx] for idx in sample_indices], axis=0)
+            x = np.expand_dims(x, axis=0)
+
+            _, pred = predict(model, x)
+            label_indices, label_counts = np.unique(pred, return_counts=True)
+            max_label_idx = label_indices[np.argmax(label_counts)]
+
             label_indices, label_counts = np.unique(all_pred, return_counts=True)
             prob = {trained_classes[idx]: count / np.sum(label_counts) for idx, count in zip(label_indices, label_counts)}
-            max_label_idx = label_indices[np.argmax(label_counts)]
+
 
             fix_prob[fid] = {'labelDistr':  prob, 
                              'max_label': trained_classes[max_label_idx],
@@ -296,6 +320,8 @@ def thumbnail(size, path):
 
 @app.route("/overlays/<path:path>")
 def overlay(path):
+    if not (OVERLAY_DIR / path).is_file():
+        return send_from_directory(OVERLAY_DIR, 'eof.png')
     return send_from_directory(OVERLAY_DIR, path)
 
 

@@ -1,13 +1,11 @@
 <script>
     import { createEventDispatcher, onMount } from "svelte";
     import { clusterDefinition, sampleDefinition, thumbnailSize} from './stores.js';
-    import {createDensityMap, multiColoredDensity, overlapMap} from './Heatmap'
+    import {createDensityMap, multiColoredDensity, overlapMap} from './Heatmap.js'
     import * as d3 from 'd3';
-    import {Flower} from './FlowerGlyph'
+    import {Flower} from './FlowerGlyph.js'
     import Flatbush from 'flatbush';
 
-    export let width = 2000 ;
-    export let height = 1400;
     export let lineWidth = 2.5;
     export let selectedFid = {'fid': null, 'show': false};
     export let colorScale;
@@ -20,6 +18,8 @@
     export let lineOpacity = 0.1;
     export let fullBrushEnable = false;
 
+    let width;
+    let height;
     let spatial_fids;
     let enableSelection = false;
     let spatialIndexFix;
@@ -57,10 +57,14 @@
         .domain([0, 1])
         .range([0, height]);
 
-
     $: {
         selectedFids = thumbnailEntries.map(e => e.assigned[0]);
         lenseActivated = (selectedFids.length === 0);
+    }
+
+    $: {
+        if (width > 0 || height > 0)
+            console.log('size changed!');
     }
 
 
@@ -69,10 +73,6 @@
         lineContext.clearRect(0, 0, width, height);
     }
 
-
-    function clearThumbnailCanvas() {
-        thumbnailContext.clearRect(0, 0, width, height);
-    }
 
 
     $: if(thumbnailCanvas && $sampleDefinition[selectedFid.fid] !== undefined) {
@@ -84,9 +84,6 @@
         }
         else {
             clearThumbnailCanvas();
-            //const fids = Object.keys($sampleDefinition);
-            //const fix_indices = $clusterDefinition['s'].assigned.map(fid => fids.indexOf(fid));
-            //drawLines(lineContext, fix_indices.filter(idx => $sampleDefinition[fids[idx]].brushable), lineWidth, lineOpacity);
         }
     } 
 
@@ -99,14 +96,16 @@
     $: if (scatterCanvas) {
         const start = Date.now();
 
-        spatial_fids = Object.keys($sampleDefinition).filter(fid => $sampleDefinition[fid].brushable || fullBrushEnable);
+        console.log(fullBrushEnable);
+
+        spatial_fids = Object.keys($sampleDefinition).filter(fid => !$sampleDefinition[fid].committed || fullBrushEnable);
         const sampleCount = spatial_fids.map(fid => $sampleDefinition[fid].positions.length).reduce((a,b) => a + b, 0);
 
         if (spatial_fids.length > 0) {
             spatialIndexFix = new Flatbush(spatial_fids.length);
             spatialIndexSamples = new Flatbush(sampleCount - spatial_fids.length);
 
-            connections = precomputeLineData();
+            connections = precomputeLineData(xscale, yscale);
             index_ranges = precomputeSpatialIndices(connections, spatial_fids);
 
             spatialIndexFix.finish()
@@ -114,50 +113,58 @@
         }
         
         scatterContext = scatterCanvas.getContext('2d');
-        //scatterContext.clearRect(0, 0, width, height);
-        //drawScatter(scatterContext, Object.keys($sampleDefinition));
         initMousePos();
 
         const millis = Date.now() - start;
         console.log(`scatter: milliseconds elapsed = ${millis}`);
     }
 
-
-    $: if (densityCanvas && overlapCanvas) {
+    $: if (densityCanvas && width > 0 && height > 0) {
         const start = Date.now();
         const ks1 = 51;
 
         densityContext = densityCanvas.getContext('2d');
         densityContext.clearRect(0, 0, width, height);
 
-        overlapContext = overlapCanvas.getContext('2d');
-        overlapContext.clearRect(0, 0, width, height);
-
-        const coloredDensities = computeDensities($sampleDefinition, ks1);
+        const coloredDensities = computeDensities($sampleDefinition, ks1, false);
 
         let dstImage = densityContext.createImageData(width+2*ks1, height+2*ks1);
         const dstPixels = dstImage.data;
 
-        let dstImage_2 = overlapContext.createImageData(width+2*ks1, height+2*ks1);
-        const dstPixels_2 = dstImage_2.data;
-
         if (Object.keys(coloredDensities).length > 0) {
             multiColoredDensity(dstPixels, coloredDensities, dstImage.width*dstImage.height);
-            overlapMap(dstPixels_2, Object.values(coloredDensities), dstImage_2.width*dstImage_2.height, colorScale, overlapIntensity);
         }
 
         let cropImg = densityContext.createImageData(width, height);
-        // Cropping of input image does work as expected in ctx.putImageData()
         putImage(dstImage, cropImg, ks1, ks1, 0, 0);
         densityContext.putImageData(cropImg, 0, 0, 0, 0, width, height);
 
-        let cropImg_2 = overlapContext.createImageData(width, height);
-        // Cropping of input image does work as expected in ctx.putImageData()
-        putImage(dstImage_2, cropImg_2, ks1, ks1, 0, 0);
-        overlapContext.putImageData(cropImg_2, 0, 0, 0, 0, width, height);
-
         const millis = Date.now() - start;
         console.log(`densityMap: milliseconds elapsed = ${millis}`);
+    }
+
+    $: if (overlapCanvas && width > 0 && height > 0) {
+        const start = Date.now();
+        const ks1 = 51;
+
+        overlapContext = overlapCanvas.getContext('2d');
+        overlapContext.clearRect(0, 0, width, height);
+
+        const coloredDensities = computeDensities($sampleDefinition, ks1, true);
+
+        let dstImage = overlapContext.createImageData(width+2*ks1, height+2*ks1);
+        const dstPixels = dstImage.data;
+
+        if (Object.keys(coloredDensities).length > 0) {
+            overlapMap(dstPixels, Object.values(coloredDensities), dstImage.width*dstImage.height, colorScale, overlapIntensity);
+        }
+
+        let cropImg = overlapContext.createImageData(width, height);
+        putImage(dstImage, cropImg, ks1, ks1, 0, 0);
+        overlapContext.putImageData(cropImg, 0, 0, 0, 0, width, height);
+
+        const millis = Date.now() - start;
+        console.log(`overlapMap: milliseconds elapsed = ${millis}`);
     }
 
 
@@ -181,18 +188,15 @@
             fixation_indices = originFixIndices.filter(x => !withinFixIndices.includes(x));
         }
 
-        //drawLines(lineContext, fixation_indices.filter(idx => $sampleDefinition[fids[idx]].brushable), lineWidth, lineOpacity);
-        $clusterDefinition['s'].assigned = fixation_indices.map(idx => fids[idx]).filter(fid => $sampleDefinition[fid].brushable || fullBrushEnable);
+        $clusterDefinition['s'].assigned = fixation_indices.map(idx => fids[idx]).filter(fid => ($sampleDefinition[fid].brushable && !$sampleDefinition[fid].committed) || fullBrushEnable);
         lenseActivated = false;
         dispatch('brushed');
     }
 
-
-    onMount(function () {
-        thumbnailContext = thumbnailCanvas.getContext('2d');
-        setInterval(updateThumbnails, 300);
-
+    $: {
         let svg = d3.select(container).select("svg");
+        svg.selectAll("g").remove();
+
         let brush = d3.brush().on("start", function(e) {
             scatterContext.clearRect(0, 0, width, height);
             lineContext.clearRect(0, 0, width, height);
@@ -205,8 +209,16 @@
             }
         });
         svg.append("g").call(brush);
+    }
+
+    onMount(function () {
+        thumbnailContext = thumbnailCanvas.getContext('2d');
+        setInterval(updateThumbnails, 300);
     });
 
+    function clearThumbnailCanvas() {
+        thumbnailContext.clearRect(0, 0, width, height);
+    }
 
     function roundedImage(ctx, x, y, width, height, radius) {
         ctx.beginPath();
@@ -247,6 +259,21 @@
         ctx.fill();
     }
 
+
+    function drawPolygonGlyph(ctx, cx, cy, sides, radius) {
+        let angle  = 2 * Math.PI / sides;
+        
+        ctx.beginPath();
+        for (let i = 0; i < sides; i++) {
+            const x = radius - radius * Math.cos(i * angle);
+            const y = radius + radius * Math.sin(i * angle);
+            ctx.lineTo(cx+x, cy+y)
+        }
+        ctx.closePath();
+        ctx.stroke()
+        ctx.fill();
+    }
+
     function binarySearch(arr, el) {
         let m = 0;
         let n = arr.length - 1;
@@ -270,7 +297,9 @@
 
         for (const fid of fids) {
             const conn = connections[fid];
-            for (const l of conn.lines) {
+            if (!$sampleDefinition[fid].brushable || $sampleDefinition[fid].committed)
+                continue;
+             for (const l of conn.lines) {
                 ctx.strokeStyle = l.strokeStyle;
                 ctx.beginPath();
                 ctx.moveTo(conn.src_x, conn.src_y);
@@ -308,7 +337,7 @@
         return index_ranges;
     }
 
-    function precomputeLineData() {
+    function precomputeLineData(xscale, yscale) {
         const fids = Object.keys($sampleDefinition);
         let all_distances = [];
         let connections = {};
@@ -359,9 +388,10 @@
                     ctx.lineWidth = 0.5;
 
                     if (selection.includes(fid) === selection_included) {
-                        if (entry.brushable || fullBrushEnable) {
+                        if ((entry.brushable && !entry.committed) || fullBrushEnable) {
                             ctx.fillStyle = color + "ff";
                             drawStarGlyph(ctx, px, py, 5, 2, 4);
+                            //drawPolygonGlyph(ctx, px, py, Math.floor(Math.random() * 3) + 3, 4);
                         }
                         else {
                             ctx.fillStyle = color + "88";
@@ -384,11 +414,11 @@
     }
 
 
-    function computeDensities(samples, ks1) {
+    function computeDensities(samples, ks1, onlyBrushable) {
         let coloredDensities = {};
-        for (const [label, group] of Object.entries($clusterDefinition)) {
-            if (label !== 's' && label !== 'u' && label !== 't' && label.substring(0, 2) !== "t_"){
-                coloredDensities[group.color] = createDensityMap(samples, group.assigned, ks1, width, height, ks1);
+        for (const cluster of Object.values($clusterDefinition)) {
+            if (cluster.trainable){
+                coloredDensities[cluster.color] = createDensityMap(samples, cluster.assigned.filter(fid => !samples[fid].committed || !onlyBrushable), ks1, width, height, ks1);
             }
         }
         return coloredDensities;
@@ -418,8 +448,8 @@
 
     function drawFilledArc(ctx, xpos, ypos, radius, fillStyle) {
         ctx.beginPath();
-        ctx.fillStyle = fillStyle;
-        ctx.lineWidth = 0;
+        ctx.fillStyle = '#16161d'
+        ctx.lineWidth = 1.5;
         ctx.strokeStyle = fillStyle;
         ctx.arc(xpos, ypos, radius, 0, 2 * Math.PI);
         ctx.fill();
@@ -490,7 +520,7 @@
 
         for (const [label, group] of Object.entries($clusterDefinition)) {
             const val = labelDistr[label] !== undefined ? labelDistr[label] : 0; 
-            if (label !== 's' && label !== 'u' && label.substring(0, 2) !== "t_") {
+            if (group.trainable) {
                 flowerData[label] = {color: group.color, relValue: val};
             }
         }
@@ -556,7 +586,7 @@
 
             const fids = spatial_fids;
             const neighborIds = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
-            const targetFids = neighborIds.map(idx => fids[idx]).filter(fid => $sampleDefinition[fid].brushable || fullBrushEnable);
+            const targetFids = neighborIds.map(idx => fids[idx]).filter(fid => ($sampleDefinition[fid].brushable && !$sampleDefinition[fid].committed) || fullBrushEnable);
 
             drawThumbnailsCircular(thumbnailContext, targetFids, mx, my, circleRadius);
         }
@@ -584,7 +614,7 @@
         scatterContext.clearRect(0, 0, width, height);
         lineContext.clearRect(0, 0, width, height);
 
-        drawFilledArc(lineContext, mx, my, circleRadius, lenseInverted ? '#1d1616' : '#16161d');
+        drawFilledArc(lineContext, mx, my, circleRadius, lenseInverted ? '#8d0801' : '#01408d');
 
         if (!lenseInverted && spatialIndexFix) {
             const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius).filter(idx => selectedFids.includes(fids[idx]) || !enableSelection);
@@ -633,7 +663,7 @@
             if (lastMouseMoveEvent)
                 handleMouseEvent(lastMouseMoveEvent);
             e.stopPropagation()
-            dispatch('lenseModeChanged', {'lenseMode': lenseInverted ? 'outgoing' : 'incoming'});
+            dispatch('lenseModeChanged', {'lenseMode': lenseInverted ? 'incoming' : 'outgoing'});
         }
 
         // Key: lowercase 'c'
@@ -656,7 +686,7 @@
 <svelte:window on:keypress={handleKeyPress} />
 <!-- svelte-ignore a11y-click-events-have-key-events -->
 
-<div class="d-flex justify-content-center" style="width: {width}px; height: {height}px; background-color: #24222a;" bind:this={container} on:mousemove={handleMouseEvent} on:mousewheel={handleMouseWheelEvent} >
+<div bind:clientWidth={width} bind:clientHeight={height} class="d-flex justify-content-center" style="width: 100%; height: 80vh; background-color: #24222a;" bind:this={container} on:mousemove={handleMouseEvent} on:mousewheel={handleMouseWheelEvent} >
     <svg width={width} height={height} style="position: absolute; background-color: transparent; z-index: 6;"/>
     <canvas width={width} height={height} style="position: absolute; background-color: transparent; z-index: 5;" bind:this={thumbnailCanvas}/>
     <canvas width={width} height={height} style="position: absolute; background-color: transparent; z-index: 4; opacity: {scatterOpacity}" bind:this={scatterCanvas}/>
