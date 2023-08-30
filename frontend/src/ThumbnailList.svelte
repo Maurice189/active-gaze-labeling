@@ -1,5 +1,5 @@
 <script>
-  import { Image, Col, Row, ListGroup, ListGroupItem, Badge, Container, ButtonDropdown, DropdownToggle, DropdownMenu, DropdownItem, Input, Button} from 'sveltestrap';
+  import { Image, Col, Row, ListGroup, ListGroupItem, Badge, Container, ButtonDropdown, DropdownToggle, DropdownMenu, DropdownItem, Tooltip} from 'sveltestrap';
   import { createEventDispatcher } from 'svelte';
   import { SelectedItems, thumbnailSize, sampleDefinition, clusterDefinition} from './stores.js';
   import FlowerIcon from "./FlowerIcon.svelte";
@@ -112,26 +112,30 @@
               <Col xs="7" style="max-height: 150px; overflow-y: auto;">
                 {#each entry.assigned as fid, fidx}
                   {#each $sampleDefinition[fid].filenames as filename, sidx}
-
-                    {#if $sampleDefinition[fid].label.substring(0, 2) === "t_"}
-                      <Image 
-                        loading="lazy"
-                        id = "thumbnail_{filename}"
-                        style="width: 50px; border: none; border-radius: 50%; background-color: {$clusterDefinition[$sampleDefinition[fid].samplePred[filename].max_label].color};"
-                        thumbnail
-                        alt="{filename}"
-                        src="./thumbnails/{$thumbnailSize}/{filename}"
-                      />
-                    {:else}
-                      <Image 
-                        loading="lazy"
-                        id = "thumbnail_{filename}"
-                        style="width: 50px; border-radius: 50%; background-color: transparent;"
-                        thumbnail
-                        alt="{filename}"
-                        src="./thumbnails/{$thumbnailSize}/{filename}"
-                      />
-                    {/if}
+                      <span style="width: 50px; position: relative;">
+                      {#if $sampleDefinition[fid].label.substring(0, 2) === "t_"}
+                        <Image 
+                          loading="lazy"
+                          id = "thumbnail_{filename}"
+                          style="width: 50px; border: none; border-radius: 50%; background-color: {$clusterDefinition[$sampleDefinition[fid].samplePred[filename].max_label].color};"
+                          thumbnail
+                          alt="{filename}"
+                          src="./thumbnails/{$thumbnailSize}/{filename}"
+                        />
+                      {:else}
+                        <Image 
+                          loading="lazy"
+                          id = "thumbnail_{filename}"
+                          style="width: 50px; border-radius: 50%; background-color: transparent"
+                          thumbnail
+                          alt="{filename}"
+                          src="./thumbnails/{$thumbnailSize}/{filename}"
+                        />
+                      {/if}
+                      {#if $sampleDefinition[fid].fixation_index === sidx}
+                        <span style="font-size: 15px; color: black; position: absolute; top: 20px; right: 5px;">&#11088;</span>
+                      {/if}
+                      </span>
                   {/each}
                 {/each}
               </Col>
