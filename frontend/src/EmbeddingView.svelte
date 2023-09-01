@@ -26,7 +26,7 @@
     let spatialIndexSamples;
     let index_ranges;
     let lenseActivated = true;
-    let lenseInverted = false;
+    let lensMode = false;
     let thumbnailCanvas;
     let densityCanvas;
     let scatterCanvas;
@@ -62,25 +62,17 @@
         lenseActivated = (selectedFids.length === 0);
     }
 
-    $: {
-        if (width > 0 || height > 0)
-            console.log('size changed!');
-    }
-
-
     $: if (connectionCanvas) {
         lineContext = connectionCanvas.getContext('2d');
         lineContext.clearRect(0, 0, width, height);
     }
-
-
 
     $: if(thumbnailCanvas && $sampleDefinition[selectedFid.fid] !== undefined) {
         lineContext.clearRect(0, 0, width, height);
 
         if (selectedFid.show) {
             drawLines(lineContext, [selectedFid.fid], lineWidth, lineOpacity);
-            drawThumbnailCircular2(selectedFid.fid, 100);
+            drawThumbnailSamples(selectedFid.fid, 100);
         }
         else {
             clearThumbnailCanvas();
@@ -95,8 +87,6 @@
 
     $: if (scatterCanvas) {
         const start = Date.now();
-
-        console.log(fullBrushEnable);
 
         spatial_fids = Object.keys($sampleDefinition).filter(fid => !$sampleDefinition[fid].committed || fullBrushEnable);
         const sampleCount = spatial_fids.map(fid => $sampleDefinition[fid].positions.length).reduce((a,b) => a + b, 0);
@@ -127,6 +117,7 @@
         densityContext.clearRect(0, 0, width, height);
 
         const coloredDensities = computeDensities($sampleDefinition, ks1, false);
+        console.log(coloredDensities);
 
         let dstImage = densityContext.createImageData(width+2*ks1, height+2*ks1);
         const dstPixels = dstImage.data;
@@ -175,11 +166,11 @@
         lineContext.clearRect(0, 0, width, height);
         scatterContext.clearRect(0, 0, width, height);
 
-        if (!lenseInverted && spatialIndexFix) {
+        if (!lensMode && spatialIndexFix) {
             fixation_indices = spatialIndexFix.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
         }
 
-        if (lenseInverted && spatialIndexSamples) {
+        if (lensMode && spatialIndexSamples) {
             const withinFixIndices = spatialIndexFix.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
             const withinSamplesIndices = spatialIndexSamples.search(brush_coords[0][0], brush_coords[0][1], brush_coords[1][0], brush_coords[1][1]);
 
@@ -457,7 +448,7 @@
     }
 
 
-    function drawThumbnailCircular2(target_fid, radius) {
+    function drawThumbnailSamples(target_fid, radius) {
         let ctx = thumbnailContext;
         ctx.clearRect(0, 0, width, height);
         const positions = $sampleDefinition[target_fid].positions;
@@ -527,7 +518,7 @@
         return flowerData;
     }
 
-    function drawThumbnailsCircular(ctx, target_fids, center_x, center_y, radius) {
+    function drawThumbnailFixations(ctx, target_fids, center_x, center_y, radius) {
         ctx.clearRect(0, 0, width, height);
 
         let alpha = 0.0;
@@ -588,7 +579,7 @@
             const neighborIds = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
             const targetFids = neighborIds.map(idx => fids[idx]).filter(fid => ($sampleDefinition[fid].brushable && !$sampleDefinition[fid].committed) || fullBrushEnable);
 
-            drawThumbnailsCircular(thumbnailContext, targetFids, mx, my, circleRadius);
+            drawThumbnailFixations(thumbnailContext, targetFids, mx, my, circleRadius);
         }
     }
 
@@ -614,9 +605,9 @@
         scatterContext.clearRect(0, 0, width, height);
         lineContext.clearRect(0, 0, width, height);
 
-        drawFilledArc(lineContext, mx, my, circleRadius, lenseInverted ? '#8d0801' : '#01408d');
+        drawFilledArc(lineContext, mx, my, circleRadius, lensMode ? '#8d0801' : '#01408d');
 
-        if (!lenseInverted && spatialIndexFix) {
+        if (!lensMode && spatialIndexFix) {
             const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius).filter(idx => selectedFids.includes(fids[idx]) || !enableSelection);
             const targetFids = withinFixIndices.map(idx => spatial_fids[idx]);
 
@@ -624,7 +615,7 @@
             drawLines(lineContext, targetFids, lineWidth, lineOpacity);
         }
 
-        if (lenseInverted && spatialIndexSamples) {
+        if (lensMode && spatialIndexSamples) {
             const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
             const withinSamplesIndices = spatialIndexSamples.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
 
@@ -659,11 +650,11 @@
     function handleKeyPress(e) {
         // Key: lowercase 'q'
         if (e.keyCode === 113) {
-            lenseInverted = !lenseInverted;
+            lensMode = !lensMode;
             if (lastMouseMoveEvent)
                 handleMouseEvent(lastMouseMoveEvent);
             e.stopPropagation()
-            dispatch('lenseModeChanged', {'lenseMode': lenseInverted ? 'incoming' : 'outgoing'});
+            dispatch('lenseModeChanged', {'lenseMode': lensMode ? 'incoming' : 'outgoing'});
         }
 
         // Key: lowercase 'c'

@@ -4,6 +4,7 @@
   import { SelectedItems, thumbnailSize, sampleDefinition, clusterDefinition} from './stores.js';
   import FlowerIcon from "./FlowerIcon.svelte";
 
+  export let slideshowEnabled;
   export let displayed = [];
   let reversedSort = true;
 
@@ -42,7 +43,7 @@
   }
 
   function getFid(td, fid, activeFid) {
-    if (fid !== activeFid)
+    if (fid !== activeFid || !slideshowEnabled)
       return fid;
 
     const parts = fid.split('_');

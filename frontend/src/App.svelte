@@ -69,6 +69,7 @@ import {
   let lineChart;
   let barChart2;
   let fullBrushEnable;
+  let slideshowEnabled = false;
   let lineClassifierStats;
   let chunkSize = 100;
   let selectedFid;
@@ -786,7 +787,7 @@ import {
             </CardHeader>
             {/if}
             <CardBody style="padding: 0;">
-              <ThumbnailList on:moveTo={(e) => {addFixationTo(e.detail.fid, e.detail.dstLabel); fetchCentroids();}} on:itemHovered={(e) => selectedFid = {'fid': e.detail.fid, 'show': true}} on:itemHoveredExit={(e) => selectedFid = {'fid': e.detail.fid, 'display': false} } on:selected={(e) => {$clusterDefinition['s'].assigned = sampleAggregated[e.detail.idx].assigned; displayedCluster = 's'; fetchCentroids(); }} on:selectedChanged={() => {$SelectedItems = invertSelection($SelectedItems);}} displayed={getThumbnailEntries(sampleAggregated)}/>
+              <ThumbnailList on:moveTo={(e) => {addFixationTo(e.detail.fid, e.detail.dstLabel); fetchCentroids();}} on:itemHovered={(e) => selectedFid = {'fid': e.detail.fid, 'show': true}} on:itemHoveredExit={(e) => selectedFid = {'fid': e.detail.fid, 'display': false} } on:selected={(e) => {$clusterDefinition['s'].assigned = sampleAggregated[e.detail.idx].assigned; displayedCluster = 's'; fetchCentroids(); }} on:selectedChanged={() => {$SelectedItems = invertSelection($SelectedItems);}} displayed={getThumbnailEntries(sampleAggregated)} slideshowEnabled={slideshowEnabled}/>
             </CardBody>
           </Card>
         </Row>
@@ -1010,7 +1011,8 @@ import {
 
             <p style="margin-top: 1rem;"><b>Other options:</b></p>
             <FormGroup>
-                <Input id="c3" type="switch" label="Full brush enable" bind:checked={fullBrushEnable} />
+                <Input id="c3" type="switch" label="Full brush" bind:checked={fullBrushEnable} />
+                <Input id="c3" type="switch" label="Thumbnail Slideshow" bind:checked={slideshowEnabled} />
             </FormGroup>
           </div>
         </AccordionItem>

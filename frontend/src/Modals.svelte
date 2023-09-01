@@ -13,7 +13,7 @@
   const dispatch = createEventDispatcher();
   export let modalInput = {modal: "none", cluster: "s"};
   let clusterName = "";
-  let colorRGB;
+  let colorRGB = '#000000';
 
   function closeModal(data, canceled) {
     dispatch('closed', {'modal': modalInput.modal, 'data': data, 'canceled': canceled});
