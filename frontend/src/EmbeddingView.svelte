@@ -106,7 +106,7 @@
         initMousePos();
 
         const millis = Date.now() - start;
-        console.log(`scatter: milliseconds elapsed = ${millis}`);
+        console.log(`scatter: ${millis}ms elapsed`);
     }
 
     $: if (densityCanvas && width > 0 && height > 0) {
@@ -131,7 +131,7 @@
         densityContext.putImageData(cropImg, 0, 0, 0, 0, width, height);
 
         const millis = Date.now() - start;
-        console.log(`densityMap: milliseconds elapsed = ${millis}`);
+        console.log(`densityMap: ${millis}ms elapsed`);
     }
 
     $: if (overlapCanvas && width > 0 && height > 0) {
@@ -155,7 +155,7 @@
         overlapContext.putImageData(cropImg, 0, 0, 0, 0, width, height);
 
         const millis = Date.now() - start;
-        console.log(`overlapMap: milliseconds elapsed = ${millis}`);
+        console.log(`overlapMap: ${millis}ms elapsed`);
     }
 
 
@@ -232,7 +232,8 @@
         var step = Math.PI / spikes;
 
         ctx.beginPath();
-        ctx.moveTo(cx, cy - outerRadius)
+        ctx.moveTo(cx, cy - outerRadius);
+
         for (let i = 0; i < spikes; i++) {
             x = cx + Math.cos(rot) * outerRadius;
             y = cy + Math.sin(rot) * outerRadius;

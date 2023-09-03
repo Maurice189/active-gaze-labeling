@@ -2,10 +2,10 @@
 	export let start = 0;
 	export let end = 1;
     export let step = 10;
+
 	let leftHandle;
 	let body;
 	let slider;
-
 
     /**
      * Clamp `num` to the range `[min, max]`

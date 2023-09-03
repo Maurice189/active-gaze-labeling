@@ -771,7 +771,7 @@ import {
                         modalInput = {modal: "new"};
                       }}>
                       <Badge rounded pill color="primary">0</Badge>
-                      New subgroup
+                      New label
                       </DropdownItem>
                     </DropdownMenu>
                   </ButtonDropdown>

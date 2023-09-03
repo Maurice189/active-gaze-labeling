@@ -46,20 +46,21 @@
   {:else if modalInput.modal === "delete"}
     <ModalHeader toggle={closeModal}>Confirm delete</ModalHeader>
     <ModalBody>
-      Are you sure you want to remove the group "{$clusterDefinition[modalInput.cluster].name}"?
+      Are you sure you want to remove label: "{$clusterDefinition[modalInput.cluster].name}"?
     </ModalBody>
     <ModalFooter>
       <Button color="primary" on:click={(e) => closeModal({}, false)}>Confirm</Button>
       <Button color="secondary" on:click={(e) => closeModal({}, true)}>Cancel</Button>
     </ModalFooter>
   {:else if modalInput.modal === "new"}
-    <ModalHeader toggle={closeModal}>Create new cluster</ModalHeader>
+    <ModalHeader toggle={closeModal}>Create new label: "<i>{clusterName}</i>"</ModalHeader>
     <ModalBody>
         <InputGroup>
           <InputGroupText>Name</InputGroupText>
           <Input bind:value={clusterName} placeholder={"name"} />
         </InputGroup>
-        <InputGroup style="width: 30%;">
+        <br />
+        <InputGroup style="width: 200px;">
           <InputGroupText>Color</InputGroupText>
           <Input
             bind:value={colorRGB}
