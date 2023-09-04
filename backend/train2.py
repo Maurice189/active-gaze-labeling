@@ -32,13 +32,6 @@ class FixationDataset(torch.utils.data.Dataset):
         super(FixationDataset, self).__init__()
         self.records = []
 
-        def remove_label(labels, class_name):
-            if class_name in labels:
-                del labels[class_name]
-
-        remove_label(labels, 's')
-        remove_label(labels, 'u')
-
         fids = fixations.keys()
         self.classes = list(labels.keys())
 
@@ -48,7 +41,7 @@ class FixationDataset(torch.utils.data.Dataset):
                 if fid in labels[c]['assigned']:
                     for cropsize in target_cropsizes:
                         feature_paths = [p.parent / f'vec_{p.stem[4:]}.npy' for p in fixations[fid].sample_paths(cropsize)]
-                        indices = fixations[fid].get_clusters(cropsize, num_samples2)
+                        indices = fixations[fid].nn_input_indices(cropsize, num_samples2)
                         self.records.append(([feature_paths[idx] for idx in indices], class_idx))
                     break
 

@@ -110,6 +110,24 @@ class Fixation:
     def reset_label_distribution(self):
         self.labelDistr = {'u': 1.0}
 
+    def nn_input_indices(self, cropsize, num_samples):
+        num_features = len(list(self.sample_paths(cropsize=cropsize)))
+        sample_indices = range(num_features)
+
+        if num_features > num_samples:
+            step_size = int(np.floor(num_features / num_samples))
+            sample_indices = sample_indices[::step_size]
+        else:
+            repeat_count = int(np.ceil(num_samples / num_features))
+            sample_indices = np.tile(sample_indices, repeat_count)
+        return sample_indices[:num_samples]
+
+    def nn_input(self, cropsize, num_samples):
+        features = self.sample_features(crop_size=cropsize, normalize=True)
+        sample_indices = self.nn_input_indices(cropsize, num_samples)
+
+        x = np.stack([features[idx] for idx in sample_indices], axis=0)
+        return np.expand_dims(x, axis=0)
 
     def get_clusters(self, cropsize, n_clusters):
         features = self.sample_features(crop_size=cropsize, normalize=True)

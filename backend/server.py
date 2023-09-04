@@ -153,6 +153,37 @@ class AppState:
 
         return x[:num_samples]
 
+
+    def eval_classifier(self, labels):
+        model = self.classifier_model
+        trained_classes = self.classifier_info['trained_classes']
+
+        if model is None or trained_classes is None:
+            print('Error: No model is loaded!')
+            return {}
+
+        label_perf = {}
+        for label, group in labels.items():
+            label_matches = 0
+
+            if not group['name'] in trained_classes:
+                continue
+
+            for fid in group['assigned']:
+                inp = self.fixations[fid].nn_input(TARGET_CROP_SIZE, 6)
+                _, pred = predict(model, inp)
+                if trained_classes[pred[0]] == label:
+                    label_matches += 1
+            
+            if len(group['assigned']) > 0:
+                label_perf[label] = label_matches / len(group['assigned'])
+            else:
+                label_perf[label] = -1
+ 
+        return label_perf
+
+
+
     def classify_fixations(self, test_fids):
         model = self.classifier_model
         trained_classes = self.classifier_info['trained_classes']
@@ -405,9 +436,12 @@ def requestLoadRecordings(count):
 def requestLoadClassifier(path):
     global state
     state.load_classifier(path)
+    eval_stats = state.eval_classifier(state.labels)
+
     print(state.classifier_info['phase_stats']['train'])
     print(f'Classifier from path "{path}" successfully loaded!')
-    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'val': state.classifier_info['phase_stats']['val']}
+
+    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'eval': eval_stats, 'val': state.classifier_info['phase_stats']['val']}
 
 
 
@@ -457,8 +491,9 @@ def request_cluster():
 def requestTrainClassifier():
     content = request.json
     state.train_classifier(content['train_fids'], content['labels'], params=content['params'])
+    eval_stats = state.eval_classifier(content['labels'])
     print(state.classifier_info['phase_stats']['train'])
-    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'val': state.classifier_info['phase_stats']['val']}
+    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'eval': eval_stats, 'val': state.classifier_info['phase_stats']['val']}
 
 
 @app.route('/classifyFixations', methods=['GET', 'POST'])

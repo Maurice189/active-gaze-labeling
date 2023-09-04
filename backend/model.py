@@ -41,7 +41,6 @@ class FixationClassifier2(nn.Module):
         )
 
     def forward(self, inp):
-        #out = [self.pass1(inp[:, i, :]) for i in range(self.num_channels)]
         out = [inp[:, i, :] for i in range(self.num_channels)]
         out = torch.concat(out, dim=1)
         out = self.pass2(out)
