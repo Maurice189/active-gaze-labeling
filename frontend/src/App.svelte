@@ -115,6 +115,9 @@ import {
   let lineOpacity = 0.1;
   let transformParams;
 
+  let densityMapIntensity = 10;
+  let densityMapKernelSize = 41;
+
   $: invertedSelected, function () {
       $SelectedItems = invertSelection($SelectedItems);
   }
@@ -889,7 +892,7 @@ import {
               </CardSubtitle>
             </CardHeader>
             <CardBody>
-              <EmbeddingView fullBrushEnable={fullBrushEnable} on:clearSelection={(e) => {sampleAggregated = [];}} on:lenseModeChanged={(e) => {lenseMode = e.detail.lenseMode}} lineOpacity={lineOpacity} lineWidth={lineWidth} overlapIntensity={overlapIntensity} selectedFid={selectedFid} heatmapOpacity={heatmapOpacity} connectionOpacity={lineMapOpacity} overlapOpacity={overlapOpacity} scatterOpacity={scatterCanvasOpacity} colorScale={DIVERGING_COLORSCALES[colorScale_name]} on:brushed={() => {displayedCluster = 's'; fetchCentroids();}} thumbnailEntries={filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems)}/>
+              <EmbeddingView densityIntensity={densityMapIntensity} kernelSize={densityMapKernelSize} fullBrushEnable={fullBrushEnable} on:clearSelection={(e) => {sampleAggregated = [];}} on:lenseModeChanged={(e) => {lenseMode = e.detail.lenseMode}} lineOpacity={lineOpacity} lineWidth={lineWidth} overlapIntensity={overlapIntensity} selectedFid={selectedFid} heatmapOpacity={heatmapOpacity} connectionOpacity={lineMapOpacity} overlapOpacity={overlapOpacity} scatterOpacity={scatterCanvasOpacity} colorScale={DIVERGING_COLORSCALES[colorScale_name]} on:brushed={() => {displayedCluster = 's'; fetchCentroids();}} thumbnailEntries={filterSelected(getThumbnailEntries(sampleAggregated), $SelectedItems)}/>
             </CardBody>
         </Card>
       </Row>
@@ -1036,6 +1039,39 @@ import {
               </ListGroupItem>
             </ListGroup>
 
+            <p style="margin-top: 1rem;"><b>Density map options:</b></p>
+            <ListGroup>
+              <ListGroupItem>
+                <p class="fs-8 text-muted">Kernel size</p>
+                <RangeSlider 
+                  min={5}
+                  max={81}
+                  range={false}
+                  float={true}
+                  step={2}
+                  pipstep={10}
+                  all={"label"}
+                  pips 
+                  on:stop={(e) => {densityMapKernelSize = e.detail.value;}}
+                />
+              </ListGroupItem>
+
+              <ListGroupItem>
+                <p class="fs-8 text-muted">Intensity</p>
+                <RangeSlider 
+                  min={0}
+                  max={100}
+                  range={false}
+                  float={true}
+                  step={5}
+                  pipstep={5}
+                  all={"label"}
+                  pips 
+                  on:stop={(e) => {densityMapIntensity = e.detail.value;}}
+                />
+              </ListGroupItem>
+            </ListGroup>
+
             <p style="margin-top: 1rem;"><b>Overlap map options:</b></p>
             <ListGroup>
               <ListGroupItem>
@@ -1060,7 +1096,7 @@ import {
                   max={100}
                   range={false}
                   float={true}
-                  step={10}
+                  step={5}
                   pipstep={5}
                   all={"label"}
                   pips 
@@ -1146,7 +1182,6 @@ import {
                   Current validation accuracy : {Math.round(trainPerfData.val.acc.slice(-1)*100, 1)}% 
                   -->
                   <Badge rounded pill color="success">Current Acc.: {(100*mean_fn(Object.values(evalData[evalData.length-1]))).toFixed(2)}% </Badge>
-                {:else}
                 {/if}
               </span>
                   <Badge rounded pill color="primary">{evalData.length + 1}. Iteration</Badge>
@@ -1191,7 +1226,7 @@ import {
           <div slot="header" style="line-height: 2;">
             <h5 class="m-0">
               <Icon name="dice-5"/>
-              Label Uncertainty
+              Classifier Uncertainty
             </h5>
             <span style="color: #888888">
               Prediction uncertainty of Label classifier

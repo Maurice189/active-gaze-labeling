@@ -17,6 +17,8 @@
     export let overlapIntensity = 10;
     export let lineOpacity = 0.1;
     export let fullBrushEnable = false;
+    export let kernelSize = 41;
+    export let densityIntensity = 10;
 
     let width;
     let height;
@@ -111,7 +113,7 @@
 
     $: if (densityCanvas && width > 0 && height > 0) {
         const start = Date.now();
-        const ks1 = 51;
+        const ks1 = kernelSize;
 
         densityContext = densityCanvas.getContext('2d');
         densityContext.clearRect(0, 0, width, height);
@@ -122,7 +124,7 @@
         const dstPixels = dstImage.data;
 
         if (Object.keys(coloredDensities).length > 0) {
-            multiColoredDensity(dstPixels, coloredDensities, dstImage.width*dstImage.height);
+            multiColoredDensity(dstPixels, coloredDensities, dstImage.width*dstImage.height, densityIntensity);
         }
 
         let cropImg = densityContext.createImageData(width, height);
@@ -135,7 +137,7 @@
 
     $: if (overlapCanvas && width > 0 && height > 0) {
         const start = Date.now();
-        const ks1 = 51;
+        const ks1 = kernelSize;
 
         overlapContext = overlapCanvas.getContext('2d');
         overlapContext.clearRect(0, 0, width, height);

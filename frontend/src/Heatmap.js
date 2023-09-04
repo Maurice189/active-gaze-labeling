@@ -55,7 +55,7 @@ export function createDensityMap(samples, fids, kernel_size, width, height, zero
 }
 
 
-export function multiColoredDensity(data, coloredDensities, num_pixels) {
+export function multiColoredDensity(data, coloredDensities, num_pixels, intensity) {
     const colors = Object.keys(coloredDensities);
     const densities = Object.values(coloredDensities);
     const numDensities = densities.length;
@@ -70,14 +70,16 @@ export function multiColoredDensity(data, coloredDensities, num_pixels) {
         }
 
         const max_dens = densities[max_dens_idx][pidx];
+        //const max_dens = Math.sqrt(densities[max_dens_idx][pidx]);
 
         if (max_dens > 0) {
-            const alpha = Math.pow(max_dens, .20);
+            //const alpha = Math.pow(max_dens, .25);
+            const alpha = clamp(max_dens * intensity, 0, 1);
             const colorRGB = d3.color(colors[max_dens_idx]);
 
-            data[4*pidx+0] = parseInt(colorRGB.r * alpha);
-            data[4*pidx+1] = parseInt(colorRGB.g * alpha);
-            data[4*pidx+2] = parseInt(colorRGB.b * alpha);
+            data[4*pidx+0] = parseInt(colorRGB.r);
+            data[4*pidx+1] = parseInt(colorRGB.g);
+            data[4*pidx+2] = parseInt(colorRGB.b);
             data[4*pidx+3] = parseInt(255 * alpha);
         }
     } 
