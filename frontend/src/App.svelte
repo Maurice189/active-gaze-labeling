@@ -17,7 +17,7 @@ import {
   Spinner,
   InputGroup,
   Container,
-  Card, CardBody, CardTitle, CardHeader, CardSubtitle, ListGroup, ListGroupItem, ButtonDropdown, Badge
+  Card, CardBody, CardTitle, CardHeader, CardSubtitle, ListGroup, ListGroupItem, ButtonDropdown, Badge, TabContent, TabPane
 } from 'sveltestrap';
 
   import Chart from 'chart.js/auto';
@@ -62,15 +62,28 @@ import {
     'Cool': d3.interpolateCool
   };
 
+  const sum_fn = (a, b) => a + b;
+  const mean_fn = (arr) => arr.reduce(sum_fn, 0) / arr.length;
 
   let numEpochs = [4];
   let lenseMode = "outgoing";
-  let trainStats;
-  let lineChart;
-  let barChart2;
+
+  let trainPerfData;
+  let trainPerfChart;
+  let trainPerfContext;
+
+  let evalData = [];
+  let evalChart;
+  let evalContext;
+
+  let confidenceChart;
+  let confidenceContext;
+
+  let labelChart;
+  let labelContext;
+
   let fullBrushEnable;
   let slideshowEnabled = false;
-  let lineClassifierStats;
   let chunkSize = 100;
   let selectedFid;
   let displayedCluster = "s";
@@ -83,6 +96,7 @@ import {
   let awaitingTransform = false;
   let awaitingTraining = false;
   let awaitingClassify = false;
+  let awaitingServerCompute = false;
   let awaitingFetchedSamples = false;
   let modalInput = {modal: "none", cluster: "s"};
   let numNeighbors = [15];
@@ -91,18 +105,15 @@ import {
   let colorPickerOpened = false;
   let invertedSelected = false;
   let colorScale_name = "Spectral";
-  let barChart;
   let count_loaded = 0;
   let count_total = 0;
   let availableThumbnailSizes;
   let selectedFixations = {};
-  let barLabelStats;
   let classifierLabelSelected = {};
   let overlapIntensity = 10;
   let lineWidth = 1;
   let lineOpacity = 0.1;
   let transformParams;
-  let barConfidence;
 
   $: invertedSelected, function () {
       $SelectedItems = invertSelection($SelectedItems);
@@ -202,11 +213,13 @@ import {
 
 
   function fetchState(filename) {
+    awaitingServerCompute = true;
+
 		fetch('./state/pull/' + filename)
     .then((response) => response.json())
     .then((state) => {
-
       $sampleDefinition = {};
+
       for (const fid of Object.keys(state.fixations)) {
           for (const label of Object.keys(state.labels)) {
             if (state.labels[label].assigned.includes(fid)) {
@@ -241,10 +254,13 @@ import {
 
       displayedCluster = 's';
 
+      /*
       console.log($sampleDefinition);
       console.log($clusterDefinition);
+      */
 
       fetchCentroids();
+      awaitingServerCompute = false;
     });
 	}
 
@@ -264,9 +280,12 @@ import {
           $sampleDefinition[fid].labelDistr = Object.fromEntries(Object.keys($clusterDefinition).map(l => [l, 0.0]));
         }
 
-        trainStats = {'train': data['train'], 'val': data['val']};
-        console.log(trainStats);
-        console.log($clusterDefinition);
+        //console.log(data);
+        evalData = [data['eval']];
+
+        trainPerfData = {'train': data['train'], 'val': data['val']};
+        //console.log(trainPerfData);
+        //console.log($clusterDefinition);
     });
 	}
 
@@ -280,8 +299,10 @@ import {
           $sampleDefinition[fid].distances = data.fixations[fid].distances;
         }
         transformParams = {min_dist: data.transform_param.min_dist, n_neighbors: data.transform_param.n_neighbors};
+        /*
         console.log($sampleDefinition);
         console.log(data);
+        */
     });
 	}
 
@@ -306,7 +327,7 @@ import {
       .then((data) => {
         awaitingClassify = false;
         let maxEntropy = 0;
-        console.log(data);
+        //console.log(data);
 
         for (const [fid, d] of Object.entries(data)) {
           const prevLabel = $sampleDefinition[fid].label;
@@ -322,7 +343,7 @@ import {
           maxEntropy = Math.max(maxEntropy, $sampleDefinition[fid].confidence);
         }
 
-        console.log($sampleDefinition);
+        //console.log($sampleDefinition);
       })
       .catch((error) => {
         console.error('Error:', error);
@@ -378,25 +399,28 @@ import {
   }
   
   $: {
-    if (barLabelStats != undefined) {
+    if (labelContext != undefined) {
       updateLabelStats($clusterDefinition);
     }
   }
 
   $: {
-    if (trainStats != undefined) {
-      if (lineClassifierStats != undefined) {
-          updateTrainStats(trainStats);
+    if (trainPerfData != undefined) {
+      if (trainPerfContext != undefined) {
+          updateTrainStats(trainPerfData);
       }
-      if (barConfidence != undefined) {
+      if (confidenceContext != undefined) {
           updateConfidenceChart($sampleDefinition);
       }
     }
   }
 
+  $: if (evalData != undefined && evalContext != undefined) {
+      updateEvalStats(evalData);
+  }
+
   function updateConfidenceChart(fix) {
     const labels = getTrainingLabels();
-    const mean_fn = (arr) => arr.reduce(sum_fn, 0) / arr.length;
 
       let barData = {
         labels: labels,
@@ -408,13 +432,41 @@ import {
         ]
       };
 
-      if (barChart2)
-        barChart2.destroy();
+      if (confidenceChart)
+        confidenceChart.destroy();
 
-      barChart2 = new Chart(barConfidence,
+      confidenceChart = new Chart(confidenceContext,
       {
         type: 'bar',
         data: barData,
+        options: {
+            responsive: true,
+        }
+      }
+    );
+  }
+
+  function updateEvalStats(stats) {
+      const numEpochs = stats.length;
+
+      let lineData = {
+        labels: [...Array(numEpochs).keys()].map(n => (n+1)+". Iteration"),
+        datasets: getTrainingLabels().map(l => (
+          {
+            label: $clusterDefinition[l].name,
+            data: stats.map(di => di[l] !== undefined ? di[l] : 0),
+            backgroundColor: $clusterDefinition[l].color,
+          })
+        )
+      };
+
+      if (evalChart)
+        evalChart.destroy();
+
+      evalChart = new Chart(evalContext,
+      {
+        type: 'line',
+        data: lineData,
         options: {
             responsive: true,
         }
@@ -441,10 +493,10 @@ import {
         ]
       };
 
-      if (lineChart)
-        lineChart.destroy();
+      if (trainPerfChart)
+        trainPerfChart.destroy();
 
-      lineChart = new Chart(lineClassifierStats,
+      trainPerfChart = new Chart(trainPerfContext,
       {
         type: 'line',
         data: lineData,
@@ -480,10 +532,10 @@ import {
         ]
       };
 
-      if (barChart)
-        barChart.destroy();
+      if (labelChart)
+        labelChart.destroy();
 
-      barChart = new Chart(barLabelStats,
+      labelChart = new Chart(labelContext,
       {
         type: 'bar',
         data: barData,
@@ -534,7 +586,7 @@ import {
         count_loaded = data.count_loaded;
         count_total = data.count_total;
 
-        console.log($sampleDefinition);
+        //console.log($sampleDefinition);
         awaitingFetchedSamples = false;
       })
       .catch((error) => {
@@ -550,7 +602,7 @@ import {
       let train_fids = [];
 
       for (const [label, group] of Object.entries($clusterDefinition)) {
-          if (label !== 's' && label !== 'u') {
+          if (trainingLabels.includes(label)) {
             train_fids.push(...group.assigned);
           }
       }
@@ -569,7 +621,8 @@ import {
       .then((response) => response.json())
       .then((data) => {
         awaitingTraining = false;
-        trainStats = {'train': data['train'], 'val': data['val']};
+        trainPerfData = {'train': data['train'], 'val': data['val']};
+        evalData = [...evalData, data['eval']];
       })
       .catch((error) => {
         awaitingTraining = false;
@@ -657,13 +710,11 @@ import {
     }
 
     const targetLabel = displayedCluster.substring(2);
-    console.log(targetLabel);
 
     addClusterTo(displayedCluster, targetLabel);
     fetchCentroids();
   }
 
-  const sum_fn = (a, b) => a + b;
   $: labeledFixationCount = getTrainingLabels().map(label => $clusterDefinition[label].assigned.length).reduce(sum_fn, 0);
 
   function renameCluster(name) {
@@ -675,6 +726,15 @@ import {
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.0/font/bootstrap-icons.css">
 </svelte:head>
+
+{#if awaitingServerCompute}
+<div style="position: absolute; width: 100%; height: 100%; background-color: black; opacity: 0.75; z-index: 100;">
+<div style="position: relative; top: 40%; margin: 0 auto; width: 20rem;">
+  <Spinner style="position: relative; width: 5rem; height: 5rem; left: calc(10rem - 2.5rem);" color="light" type="grow" class="m-1" />
+  <p style="color: #666; text-align: center; width: 100%; overflow: scroll; padding: 1em;">WAITING FOR SERVER RESPONSE ...</p>
+</div>
+</div>
+{/if}
 
 <Container fluid class="g-0">
 <Row>
@@ -855,7 +915,7 @@ import {
             {count_loaded} of {count_total} fixations loaded ({(count_total !== 0 ? Math.round(100*count_loaded/count_total, 3) : 0) + "%"})
             </span>
           </div>
-          <div style="width: 100%;"><canvas id="barc" bind:this={barLabelStats}></canvas></div>
+          <div style="width: 100%;"><canvas id="barc" bind:this={labelContext}></canvas></div>
           <p><b>Actions:</b></p>
           <InputGroup>
           <Button disabled={awaitingFetchedSamples} on:click={(e) => requestRecordings(chunkSize)} outline>
@@ -1078,20 +1138,32 @@ import {
               {:else}
               <Icon name="layers"/>
               {/if}
-              AOI Classifier
+              Label Classifier
               </h5>
               <span style="color: #888888">
-                {#if trainStats !== undefined}
-                  Current validation accuracy : {Math.round(trainStats.val.acc.slice(-1)*100, 1)}% 
+                {#if trainPerfData !== undefined}
+                  <!--
+                  Current validation accuracy : {Math.round(trainPerfData.val.acc.slice(-1)*100, 1)}% 
+                  -->
+                  <Badge rounded pill color="success">Current Acc.: {(100*mean_fn(Object.values(evalData[evalData.length-1]))).toFixed(2)}% </Badge>
                 {:else}
-                  n/a
                 {/if}
               </span>
+                  <Badge rounded pill color="primary">{evalData.length + 1}. Iteration</Badge>
             </div>
-            {#if trainStats !== undefined}
-              <p><b>Training Performance</b></p>
-              <div style="width: 100%;"><canvas bind:this={lineClassifierStats}></canvas></div>
-            {/if}
+              <TabContent>
+                {#if evalData.length > 0}
+                <TabPane tabId="eval" tab="Training Accuracy" active>
+                  <div style="width: 100%;"><canvas bind:this={evalContext}></canvas></div>
+                </TabPane>
+                {/if}
+                {#if trainPerfData !== undefined}
+                <TabPane tabId="train_perf" tab="Training Performance">
+                  <div style="width: 100%;"><canvas bind:this={trainPerfContext}></canvas></div>
+                </TabPane>
+                {/if}
+
+              </TabContent>
 
           <p><b>Training parameters:</b></p>
           <p class="fs-8 text-muted">Number of epochs</p>
@@ -1119,10 +1191,10 @@ import {
           <div slot="header" style="line-height: 2;">
             <h5 class="m-0">
               <Icon name="dice-5"/>
-              AOI Uncertainty
+              Label Uncertainty
             </h5>
             <span style="color: #888888">
-              Prediction uncertainty of AOI classifier
+              Prediction uncertainty of Label classifier
             </span>
           </div>
             <ListGroup>
@@ -1144,9 +1216,9 @@ import {
                   <CdfSlider values={Object.values($sampleDefinition).filter(s => !s.committed).map(s => s.confidence)} on:valueChanged={(e) => {thresholdRange = e.detail.values;}} />
               </ListGroupItem>
               <ListGroupItem>
-                {#if trainStats !== undefined}
+                {#if trainPerfData !== undefined}
                   <p class="fs-8 text-muted">Class Uncertainty</p>
-                  <div style="width: 100%;"><canvas id="barc2" bind:this={barConfidence}></canvas></div>
+                  <div style="width: 100%;"><canvas id="barc2" bind:this={confidenceContext}></canvas></div>
                 {/if}
               </ListGroupItem>
             </ListGroup>
@@ -1166,7 +1238,6 @@ import {
       deleteCluster();
     }
     else if (out.modal === "new") {
-      console.log(out.data.color);
       $clusterDefinition[out.data.name] = {name: out.data.name, assigned: [], color: out.data.color, trainable: true};
       $clusterDefinition["t_" + out.data.name] = {name: out.data.name, assigned: [], color: out.data.color, trainable: false};
 

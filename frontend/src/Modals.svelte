@@ -4,7 +4,7 @@
     Modal,
     Input,
     InputGroup,
-    ModalFooter, ModalBody, ModalHeader, Alert, FormGroup, Label, Form, InputGroupText
+    ModalFooter, ModalBody, ModalHeader, Icon, InputGroupText
   } from 'sveltestrap';
 
   import {createEventDispatcher} from 'svelte';
@@ -53,7 +53,10 @@
       <Button color="secondary" on:click={(e) => closeModal({}, true)}>Cancel</Button>
     </ModalFooter>
   {:else if modalInput.modal === "new"}
-    <ModalHeader toggle={closeModal}>Create new label: "<i>{clusterName}</i>"</ModalHeader>
+    <ModalHeader toggle={closeModal}>
+      <Icon name="sticky"/>
+      Create new label: "<i>{clusterName}</i>"
+    </ModalHeader>
     <ModalBody>
         <InputGroup>
           <InputGroupText>Name</InputGroupText>
