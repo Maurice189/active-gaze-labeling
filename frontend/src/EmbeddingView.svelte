@@ -117,7 +117,6 @@
         densityContext.clearRect(0, 0, width, height);
 
         const coloredDensities = computeDensities($sampleDefinition, ks1, false);
-        console.log(coloredDensities);
 
         let dstImage = densityContext.createImageData(width+2*ks1, height+2*ks1);
         const dstPixels = dstImage.data;
@@ -367,6 +366,9 @@
 
 
     function drawScatter(ctx, selection, selection_included=false) {
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = 0.5;
+
         Object.keys($sampleDefinition).forEach(fid => {
             const entry = $sampleDefinition[fid];
             const color = $clusterDefinition[entry.label].color
@@ -376,29 +378,19 @@
                 const py = yscale(entry.positions[idx][1]);
 
                 if (entry.fixation_index == idx) {
-                    ctx.strokeStyle = '#ffffff'
-                    ctx.lineWidth = 0.5;
-
                     if (selection.includes(fid) === selection_included) {
                         if ((entry.brushable && !entry.committed) || fullBrushEnable) {
                             ctx.fillStyle = color + "ff";
                             drawStarGlyph(ctx, px, py, 5, 2, 4);
-                            //drawPolygonGlyph(ctx, px, py, Math.floor(Math.random() * 3) + 3, 4);
                         }
                         else {
                             ctx.fillStyle = color + "88";
-                            ctx.beginPath();
-                            ctx.arc(px, py, 1, 0, 2 * Math.PI);
-                            ctx.stroke()
-                            ctx.fill();
+                            ctx.fillRect(px-1, py-1, 2, 2);
                         }
                     }
                     else {
                         ctx.fillStyle = color + "88";
-                        ctx.beginPath();
-                        ctx.arc(px, py, 1, 0, 2 * Math.PI);
-                        ctx.stroke()
-                        ctx.fill();
+                        ctx.fillRect(px-1, py-1, 2, 2);
                     }
                 }
             }
