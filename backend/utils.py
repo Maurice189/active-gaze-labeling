@@ -1,21 +1,16 @@
 import numpy as np
 import pandas as pd
-import torch.nn.functional as F
 import numpy as np
 import json
-import gum
 import cv2
 import Img2Vec
 import os
 import matplotlib.cm as cm
 
 from matplotlib.colors import Normalize
-from tqdm import tqdm
 from pathlib import Path
-from scipy.stats import entropy
 from scipy.spatial.distance import pdist
 from scipy.cluster.hierarchy import linkage, cut_tree
-from sklearn.cluster import KMeans
 from PIL import Image
 from tqdm import tqdm
 from gazeutils import load_gaze, utils
@@ -122,29 +117,16 @@ class Fixation:
             sample_indices = np.tile(sample_indices, repeat_count)
         return sample_indices[:num_samples]
 
-    def nn_input(self, cropsize, num_samples):
-        features = self.sample_features(crop_size=cropsize, normalize=True)
+
+    def nn_input(self, cropsize, num_samples, random_shuffle=False):
+        features = self.sample_features(crop_size=cropsize, normalize=False)
         sample_indices = self.nn_input_indices(cropsize, num_samples)
+
+        if random_shuffle:
+            sample_indices = np.random.permutation(sample_indices)
 
         x = np.stack([features[idx] for idx in sample_indices], axis=0)
         return np.expand_dims(x, axis=0)
-
-    def get_clusters(self, cropsize, n_clusters):
-        features = self.sample_features(crop_size=cropsize, normalize=True)
-
-        k = min(features.shape[0], n_clusters)
-        kmeans = KMeans(n_clusters=k).fit(features)
-
-        assignment = kmeans.labels_.tolist()
-        centroid_indices = [assignment.index(l) for l in range(k)]
-        out = centroid_indices.copy()
-
-        idx = 0
-        while len(out) < n_clusters:
-            out.append(centroid_indices[idx])
-            idx = (idx + 1) % k
-
-        return out
 
 
     def fixation_index(self, cropsize):
@@ -226,9 +208,6 @@ class Recording:
         self.rec_dir = rec_dir
         self.thumbnail_dir = thumbnail_dir
         self.overlay_dir = overlay_dir
-
-        if resampling_args is not None:
-            self.gaze = gum.uncertainty_resampling(self.gaze, var=resampling_args['gaze_error_pix'], size=resampling_args['sampling_factor'])
         self.fixations = {}
 
         for fix_id, gaze_fix in self.gaze.groupby('FIXATION_ID'):

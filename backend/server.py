@@ -8,17 +8,19 @@ from datetime import datetime
 from pathlib import Path
 from flask import Flask, send_from_directory, request
 from utils import *
-from train2 import train, load_model, predict, save_model
+from train import train, load_model, predict, save_model
 
 
 # ****************************************************************************
 
 #PUBLIC_DIR = Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public\\\PupilArtGallery')
+#TARGET_CROP_SIZE = '250x250'
+
 PUBLIC_DIR = Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public\\\Kunstausstellung')
+TARGET_CROP_SIZE = '175x175'
 
 FRONTEND_DIR = Path('C:\\Users\\kochme\Projects\\active-gaze-labeling\\frontend')
 
-TARGET_CROP_SIZE = '175x175'
 
 THUMBNAIL_DIR = PUBLIC_DIR / 'thumbnails'
 OVERLAY_DIR = PUBLIC_DIR / 'overlays'
@@ -60,13 +62,11 @@ class AppState:
     def __init__(self) -> None:
         self.umap = DefaultTransformer(n_components=2)
         self.umap_1d = DefaultTransformer(n_components=1)
-        self.classifier_info = {'trained_classes': [], 'path': "", 'phase_stats': None}
-        self.classifier_model = None
+        self.classifiers = []
         self.fixations = {}
         self.labels = {}
         self.transform_file = ""
         self.out_dir = SESSION_DIR / datetime.now().strftime("%a %b %d - %H_%M_%S")
-        #self.out_dir = SESSION_DIR / 'test_classifier'
 
 
     def make_session_dir(self):
@@ -134,29 +134,22 @@ class AppState:
         classifier_file = CLASSIFIER_DIR / (path + '.pth')
         success = classifier_file.is_file()
         if success:
-            self.classifier_model, self.classifier_info = load_model(classifier_file)
-            print(self.classifier_info)
-            self.classifier_info['phase_stats']['train']['acc'] = [x for x in self.classifier_info['phase_stats']['train']['acc']]
-            self.classifier_info['phase_stats']['val']['acc'] = [x for x in self.classifier_info['phase_stats']['val']['acc']]
-        return success
+            classifier_model, classifier_info = load_model(classifier_file)
+            classifier_info['phase_stats']['train']['acc'] = [x for x in classifier_info['phase_stats']['train']['acc']]
+            classifier_info['phase_stats']['val']['acc'] = [x for x in classifier_info['phase_stats']['val']['acc']]
 
-    def foo(self, count, num_samples):
-        x = range(count)
+            total_params = sum(p.numel() for p in classifier_model.parameters() if p.requires_grad)
+            print(f'# of trainable parameters: {total_params}')
 
-        if count > num_samples:
-            step = count // num_samples
-            x = x[::step]
-
-        elif count < num_samples:
-            step = np.ceil(num_samples / count).astype(int)
-            x = np.tile(x, step)
-
-        return x[:num_samples]
+            classifier = {'model': classifier_model, 'meta': classifier_info}
+            self.classifiers.append(classifier)
+            return classifier
+        return None
 
 
-    def eval_classifier(self, labels):
-        model = self.classifier_model
-        trained_classes = self.classifier_info['trained_classes']
+    def eval_classifier(self, labels, classifier):
+        model = classifier['model']
+        trained_classes = classifier['meta']['trained_classes']
 
         if model is None or trained_classes is None:
             print('Error: No model is loaded!')
@@ -170,7 +163,7 @@ class AppState:
                 continue
 
             for fid in group['assigned']:
-                inp = self.fixations[fid].nn_input(TARGET_CROP_SIZE, 6)
+                inp = self.fixations[fid].nn_input(TARGET_CROP_SIZE, 4)
                 _, pred = predict(model, inp)
                 if trained_classes[pred[0]] == label:
                     label_matches += 1
@@ -184,9 +177,9 @@ class AppState:
 
 
 
-    def classify_fixations(self, test_fids):
-        model = self.classifier_model
-        trained_classes = self.classifier_info['trained_classes']
+    def classify_fixations(self, test_fids, classifier):
+        model = classifier['model']
+        trained_classes = classifier['meta']['trained_classes']
 
         if model is None or trained_classes is None:
             print('Error: No model is loaded!')
@@ -201,7 +194,7 @@ class AppState:
             inp = self.fixations[fid].sample_features(TARGET_CROP_SIZE)
 
             for idx in range(len(paths)):
-                x = np.stack((inp[idx], inp[idx], inp[idx], inp[idx], inp[idx], inp[idx]), axis=0)
+                x = np.stack((inp[idx], inp[idx], inp[idx], inp[idx]), axis=0)
                 x = np.expand_dims(x, axis=0)
 
                 _, pred = predict(model, x)
@@ -214,11 +207,8 @@ class AppState:
                 per_gaze_pred[paths[idx]] = {'max_label': trained_classes[max_label_idx], 'entropy': shannon_entropy(prob)}
 
 
-            sample_indices = self.fixations[fid].get_clusters(TARGET_CROP_SIZE, 6)
-            x = np.stack([inp[idx] for idx in sample_indices], axis=0)
-            x = np.expand_dims(x, axis=0)
-
-            _, pred = predict(model, x)
+            inp = self.fixations[fid].nn_input(TARGET_CROP_SIZE, 4)
+            _, pred = predict(model, inp)
             label_indices, label_counts = np.unique(pred, return_counts=True)
             max_label_idx = label_indices[np.argmax(label_counts)]
 
@@ -238,7 +228,7 @@ class AppState:
         out_file = datetime.now().strftime("%d_%m_%Y - %H_%M_%S")
         out_file = CLASSIFIER_DIR / (out_file + '.pth')
 
-        self.classifier_model, self.classifier_info = train(train_fix, labels, {
+        classifier_model, classifier_info = train(train_fix, labels, {
             'target_crop_sizes': [TARGET_CROP_SIZE],
             'validation_split': params['validation_split'],
             'num_workers': params['num_workers'],
@@ -246,8 +236,12 @@ class AppState:
             'num_epochs': params['num_epochs']
         })
 
-        self.classifier_info['colors'] = {l: g['color'] for l, g in labels.items()}
-        save_model(self.classifier_model, self.classifier_info, out_file)
+        classifier_info['colors'] = {l: g['color'] for l, g in labels.items()}
+        save_model(classifier_model, classifier_info, out_file)
+
+        classifier = {'model': classifier_model, 'meta': classifier_info}
+        self.classifiers.append(classifier)
+        return classifier
 
 
     def label_assignment(self, fix_labels):
@@ -360,6 +354,7 @@ def overlay(path):
 def thumbnailSizes():
     dirs = THUMBNAIL_DIR.glob('*')
     return {'sizes': [d.stem for d in dirs]}
+    #return {'sizes': ['250x250']}
 
 
 @app.route("/state/list")
@@ -435,13 +430,13 @@ def requestLoadRecordings(count):
 @app.route('/loadClassifier/<path:path>', methods=['GET', 'POST'])
 def requestLoadClassifier(path):
     global state
-    state.load_classifier(path)
-    eval_stats = state.eval_classifier(state.labels)
 
-    print(state.classifier_info['phase_stats']['train'])
+    classifier = state.load_classifier(path)
+    eval_stats = [state.eval_classifier(state.labels, c) for c in state.classifiers]
+
     print(f'Classifier from path "{path}" successfully loaded!')
-
-    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'eval': eval_stats, 'val': state.classifier_info['phase_stats']['val']}
+    print(classifier['meta']['phase_stats']['train'])
+    return {'labels': classifier['meta']['trained_classes'], 'colors': classifier['meta']['colors'], 'train': classifier['meta']['phase_stats']['train'], 'eval': eval_stats, 'val': classifier['meta']['phase_stats']['val']}
 
 
 
@@ -480,29 +475,27 @@ def requestFitTransform():
 @app.route('/cluster', methods=['GET', 'POST'])
 def request_cluster():
     content = request.json
-
-    out = {fid: {'assigned': [fid], 'size': 1, 'centroid_var': 0.0} for fid in content['fids']}
-    #out = cluster(selected_fix_id=content['fids'], num_clusters=content['num_clusters'], fixations=state.fixations)
-    #print(f'# of subsets: {len(out)}')
-    return out
+    return {fid: {'assigned': [fid], 'size': 1, 'centroid_var': 0.0} for fid in content['fids']}
 
 
 @app.route('/trainClassifier', methods=['GET', 'POST'])
 def requestTrainClassifier():
     content = request.json
-    state.train_classifier(content['train_fids'], content['labels'], params=content['params'])
-    eval_stats = state.eval_classifier(content['labels'])
-    print(state.classifier_info['phase_stats']['train'])
-    return {'labels': state.classifier_info['trained_classes'], 'colors': state.classifier_info['colors'], 'train': state.classifier_info['phase_stats']['train'], 'eval': eval_stats, 'val': state.classifier_info['phase_stats']['val']}
+
+    classifier = state.train_classifier(content['train_fids'], content['labels'], params=content['params'])
+    eval_stats = [state.eval_classifier(content['labels'], c) for c in state.classifiers]
+
+    print(classifier['meta']['phase_stats']['train'])
+    return {'labels': classifier['meta']['trained_classes'], 'colors': classifier['meta']['colors'], 'train': classifier['meta']['phase_stats']['train'], 'eval': eval_stats, 'val': classifier['meta']['phase_stats']['val']}
 
 
 @app.route('/classifyFixations', methods=['GET', 'POST'])
 def requestClassifyFixations():
     global state
     content = request.json
-    return state.classify_fixations(content['test_fids'])
-
-
+    if len(state.classifiers) == 0:
+        return "Record not found", 400
+    return state.classify_fixations(content['test_fids'], state.classifiers[-1])
 
 
 if __name__ == "__main__":

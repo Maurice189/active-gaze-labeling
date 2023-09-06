@@ -72,7 +72,7 @@ import {
   let trainPerfChart;
   let trainPerfContext;
 
-  let evalData = [];
+  let evalData = [{}];
   let evalChart;
   let evalContext;
 
@@ -283,9 +283,7 @@ import {
           $sampleDefinition[fid].labelDistr = Object.fromEntries(Object.keys($clusterDefinition).map(l => [l, 0.0]));
         }
 
-        //console.log(data);
-        evalData = [data['eval']];
-
+        evalData = [{},...data['eval']];
         trainPerfData = {'train': data['train'], 'val': data['val']};
         //console.log(trainPerfData);
         //console.log($clusterDefinition);
@@ -618,14 +616,14 @@ import {
         body: JSON.stringify({
           'labels': Object.fromEntries(trainingLabels.map(label => [label, $clusterDefinition[label]])),
           'train_fids': train_fids,
-          'params': {'validation_split': 0.1, 'num_workers': 1, 'num_epochs': numEpochs[0]}
+          'params': {'validation_split': 0.2, 'num_workers': 1, 'num_epochs': numEpochs[0]}
         }),
       })
       .then((response) => response.json())
       .then((data) => {
         awaitingTraining = false;
         trainPerfData = {'train': data['train'], 'val': data['val']};
-        evalData = [...evalData, data['eval']];
+        evalData = [{},...data['eval']];
       })
       .catch((error) => {
         awaitingTraining = false;
@@ -1184,7 +1182,7 @@ import {
                   <Badge rounded pill color="success">Current Acc.: {(100*mean_fn(Object.values(evalData[evalData.length-1]))).toFixed(2)}% </Badge>
                 {/if}
               </span>
-                  <Badge rounded pill color="primary">{evalData.length + 1}. Iteration</Badge>
+                  <Badge rounded pill color="primary">{evalData.length}. Iteration</Badge>
             </div>
               <TabContent>
                 {#if evalData.length > 0}
