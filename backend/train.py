@@ -10,7 +10,6 @@ learning at `cs231n notes <https://cs231n.github.io/transfer-learning/>`__
 """
 # License: BSD
 # Author: Based on Sasank Chilamkurthy
-
 import argparse
 import torch
 import torch.nn as nn
@@ -27,17 +26,11 @@ from torch.optim import lr_scheduler
 from pathlib import Path
 from model import FixationClassifier
 
+
 class FixationDataset(torch.utils.data.Dataset):
-    def __init__(self, labels, fixations, target_cropsizes):
+    def __init__(self, labels, fixations, target_cropsizes, num_samples2):
         super(FixationDataset, self).__init__()
         self.records = []
-
-        def remove_label(labels, class_name):
-            if class_name in labels:
-                del labels[class_name]
-
-        remove_label(labels, 's')
-        remove_label(labels, 'u')
 
         fids = fixations.keys()
         self.classes = list(labels.keys())
@@ -47,21 +40,20 @@ class FixationDataset(torch.utils.data.Dataset):
                 class_idx = self.classes.index(c)
                 if fid in labels[c]['assigned']:
                     for cropsize in target_cropsizes:
-                        #for p in fixations[fid].sample_paths(cropsize):
-                        p = fixations[fid].fix_path(cropsize)
-                        feature_path = p.parent / f'vec_{p.stem[4:]}.npy'
-                        self.records.append((feature_path, class_idx))
-                    break
+                        self.records.append((cropsize, fixations[fid], num_samples2, class_idx))
 
     def __len__(self):
         return len(self.records)
 
+
     def __getitem__(self, idx):
-        vec_path, label = self.records[idx]
+        cropsize, fix, num_samples, label = self.records[idx]
         label = torch.tensor(label, dtype=torch.int64)
-        vec = np.squeeze(np.load(vec_path))
-        #vec = vec[0]
-        return torch.from_numpy(vec), label
+
+        inp = fix.nn_input(cropsize, num_samples, random_shuffle=True)
+        inp = np.squeeze(inp)
+        inp = torch.from_numpy(inp)
+        return inp, label
 
     
 def train_model(model, dataloaders, dataset_sizes, criterion, optimizer, scheduler, num_epochs=25, device="cpu"):
@@ -161,7 +153,7 @@ def predict(model, inputs):
 def train(fixations, labels, args, model=None):
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
-    fixationDataset = FixationDataset(labels=labels, fixations=fixations, target_cropsizes=args['target_crop_sizes'])
+    fixationDataset = FixationDataset(labels=labels, fixations=fixations, target_cropsizes=args['target_crop_sizes'], num_samples2=4)
     class_names = fixationDataset.classes
 
     val_size = max(int(len(fixationDataset) * args['validation_split']), 1)
@@ -169,20 +161,20 @@ def train(fixations, labels, args, model=None):
     dataset_train, dataset_val = torch.utils.data.random_split(fixationDataset, [len(fixationDataset)-val_size, val_size], generator=torch.Generator().manual_seed(42))
     dataset_sizes = {'train': len(dataset_train), 'val': len(dataset_val)}
 
-    dataloaders = {'train': torch.utils.data.DataLoader(dataset_train, batch_size=4, shuffle=True, num_workers=args['num_workers']), 
-                   'val': torch.utils.data.DataLoader(dataset_val, batch_size=4, shuffle=False, num_workers=args['num_workers'])}
+    dataloaders = {'train': torch.utils.data.DataLoader(dataset_train, batch_size=32, shuffle=True, num_workers=args['num_workers']), 
+                   'val': torch.utils.data.DataLoader(dataset_val, batch_size=16, shuffle=False, num_workers=args['num_workers'])}
 
     if model is None:
-        model = FixationClassifier(len(class_names), dim_inp=512).to(device)
+        model = FixationClassifier(len(class_names), dim_inp=512, num_channels=4).to(device)
         print('Train new model...')
     else:
         print('Refine passed model ...')
 
     criterion = nn.CrossEntropyLoss()
 
-    params = list(model.classifier.parameters())
-    optimizer_conv = optim.SGD(params, lr=0.001, momentum=0.9)
-    exp_lr_scheduler = lr_scheduler.StepLR(optimizer_conv, step_size=7, gamma=0.1)
+    params = list(model.pass1.parameters()) + list(model.pass2.parameters()) + list(model.pass3.parameters())
+    optimizer_conv = optim.SGD(params, lr=0.01, momentum=0.9)
+    exp_lr_scheduler = lr_scheduler.StepLR(optimizer_conv, step_size=5, gamma=0.1)
 
     model, phase_stats = train_model(model, dataloaders, dataset_sizes, criterion, optimizer_conv, exp_lr_scheduler, num_epochs=args['num_epochs'], device=device)
     return model, {'trained_classes': class_names, 'phase_stats': phase_stats}
@@ -199,7 +191,7 @@ def load_model(model_file):
     checkpoint = torch.load(model_file)
 
     trained_classes = checkpoint['trained_classes']
-    model = FixationClassifier(len(trained_classes), dim_inp=512).to(device)
+    model = FixationClassifier(len(trained_classes), dim_inp=512, num_channels=4).to(device)
     model.load_state_dict(checkpoint['state_dict'])
 
     return model, checkpoint
