@@ -58,14 +58,6 @@ class Fixation:
         return idx
 
 
-    def sample_paths2(self, indices, cropsize):
-        return indices.map(lambda idx: self.thumbnail_dir / cropsize / self.fix_dir / f'img_{idx:02}.png')
-
-    """
-    def fix_path(self, cropsize, absolute_path=True):
-        fix_idx = self.fixation_index(cropsize)
-        return list(self.sample_paths(cropsize, absolute_path))[fix_idx]
-    """
     def fix_path(self, cropsize, absolute_path=True):
         if absolute_path:
             return self.thumbnail_dir / cropsize / self.fix_dir
