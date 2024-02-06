@@ -6,8 +6,10 @@
 
     export let values = [];
     export let binCount = 5;
+    export let maxValue;
 
     $: thresholdRange = [scale(start), scale(end)];
+    //$: scale = d3.scaleLinear().domain([0, 1]).range([0, maxValue]);
     $: scale = d3.scaleLinear().domain([0, 1]).range([0, d3.max(values)]);
 
     const dispatch = createEventDispatcher();

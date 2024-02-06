@@ -110,6 +110,9 @@
                       </Badge>
                   </Row>
               </Col>
+              <!--
+                    style="width: 50px; border: none; border-radius: 50%; background-color: {$clusterDefinition[$sampleDefinition[fid].samplePred[filename].label].color};"
+              -->
               <Col xs="7" style="max-height: 150px; overflow-y: auto;">
                 {#each entry.assigned as fid, fidx}
                   {#each $sampleDefinition[fid].filenames as filename, sidx}
@@ -118,7 +121,7 @@
                         <Image 
                           loading="lazy"
                           id = "thumbnail_{filename}"
-                          style="width: 50px; border: none; border-radius: 50%; background-color: {$clusterDefinition[$sampleDefinition[fid].samplePred[filename].max_label].color};"
+                          style="width: 50px; border: none; border-radius: 50%;"
                           thumbnail
                           alt="{filename}"
                           src="./thumbnails/{$thumbnailSize}/{filename}"

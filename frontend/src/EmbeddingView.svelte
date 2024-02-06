@@ -40,6 +40,7 @@
     let scatterContext;
     let overlapContext;
     let connections;
+    let all_connections;
     let lastMouseMoveEvent;
     let lastMouseMoveEventTimeMs = 0;
     let circleRadius = 50;
@@ -90,14 +91,15 @@
     $: if (scatterCanvas) {
         const start = Date.now();
 
-        spatial_fids = Object.keys($sampleDefinition).filter(fid => !$sampleDefinition[fid].committed || fullBrushEnable);
+        spatial_fids = Object.keys($sampleDefinition);
+        //spatial_fids = Object.keys($sampleDefinition).filter(fid => !$sampleDefinition[fid].committed || fullBrushEnable);
         const sampleCount = spatial_fids.map(fid => $sampleDefinition[fid].positions.length).reduce((a,b) => a + b, 0);
 
         if (spatial_fids.length > 0) {
             spatialIndexFix = new Flatbush(spatial_fids.length);
             spatialIndexSamples = new Flatbush(sampleCount - spatial_fids.length);
 
-            connections = precomputeLineData(xscale, yscale);
+            [connections, all_connections] = precomputeLineData(xscale, yscale);
             index_ranges = precomputeSpatialIndices(connections, spatial_fids);
 
             spatialIndexFix.finish()
@@ -283,6 +285,20 @@
         return m;
     }
 
+    function drawLines_2(ctx, indices, lineWidth=2.5, alpha=0.1) {
+        ctx.lineWidth = lineWidth;
+        ctx.globalAlpha = alpha;
+
+        for (const idx of indices) {
+            const l = all_connections[idx];
+            ctx.strokeStyle = l.strokeStyle;
+            ctx.beginPath();
+            ctx.moveTo(l.src_x, l.src_y);
+            ctx.lineTo(l.dst_x, l.dst_y);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1.0;
+    }
 
     function drawLines(ctx, fids, lineWidth=2.5, alpha=0.1) {
         ctx.lineWidth = lineWidth;
@@ -333,7 +349,8 @@
     function precomputeLineData(xscale, yscale) {
         const fids = Object.keys($sampleDefinition);
         let all_distances = [];
-        let connections = {};
+        let fid_connections = {};
+        let all_connections = [];
 
         for (const fid of fids) {
             all_distances = all_distances.concat($sampleDefinition[fid].distances);
@@ -359,11 +376,12 @@
                 const alpha = 1 - transferFnPower(relative_rank, 0.15);
                 const color = d3.color(d3.interpolateYlOrRd(alpha)).formatHex();
 
-                fix_lines.push({'dst_x': px, 'dst_y': py, 'strokeStyle': color})
+                fix_lines.push({'dst_x': px, 'dst_y': py, 'strokeStyle': color});
+                all_connections.push({'src_x': fixPosX, 'src_y': fixPosY, 'dst_x': px, 'dst_y': py, 'strokeStyle': color});
             }
-            connections[fid] = {'src_x': fixPosX, 'src_y': fixPosY, 'lines': fix_lines};
+            fid_connections[fid] = {'src_x': fixPosX, 'src_y': fixPosY, 'lines': fix_lines};
         }
-        return connections
+        return [fid_connections, all_connections]
     }
 
 
@@ -614,14 +632,14 @@
             const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
             const withinSamplesIndices = spatialIndexSamples.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
 
-            let originFixIndices = withinSamplesIndices.map(idx => find_index(index_ranges, idx));
-            originFixIndices = [...new Set(originFixIndices)];
-            originFixIndices = originFixIndices.filter(x => !withinFixIndices.includes(x));
+            const originFixIndices = withinSamplesIndices.map(idx => find_index(index_ranges, idx));
+            const originFixIndicesUn = [...new Set(originFixIndices)].filter(x => !withinFixIndices.includes(x));
+            const originFixIds = originFixIndicesUn.map(idx => fids[idx]);
 
-            const originFixIds = originFixIndices.map(idx => fids[idx]);
-
-            drawScatter(scatterContext, originFixIds, false);
-            drawLines(lineContext, originFixIds, lineWidth, lineOpacity);
+            const filteredIndices = withinSamplesIndices.filter((_, i) => !$sampleDefinition[fids[originFixIndices[i]]].committed && !withinFixIndices.includes(originFixIndices[i]));
+            drawScatter(scatterContext, originFixIds, true);
+            //drawLines(lineContext, originFixIds, lineWidth, lineOpacity);
+            drawLines_2(lineContext, filteredIndices, lineWidth, lineOpacity);
         }
 
         lastMouseMoveEventTimeMs = Date.now();
@@ -630,7 +648,7 @@
 
     function handleMouseWheelEvent(e) {
         if (e.deltaY < 0) {
-            circleRadius = Math.min(circleRadius + 10, 500);
+            circleRadius = Math.min(circleRadius + 10, 1000);
         }
         else {
             circleRadius = Math.max(circleRadius - 10, 0);

@@ -4,6 +4,7 @@ import numpy as np
 import torch
 import torchvision.models as models
 import torchvision.transforms as transforms
+from torch.nn.functional import normalize
 
 def random_crop_transform(size):
     return transforms.Compose([
@@ -25,10 +26,9 @@ def crop_transform(size, random=True):
 
 
 class DeepImageDescriptor:
-    def __init__(self, crop_size, num_random_samples) -> None:
+    def __init__(self, crop_size) -> None:
         # Load the pretrained model
         self.model = models.resnet18(pretrained=True)
-        self.batch_size = 1+num_random_samples
         # Use CUDA if available
         self.device = torch.device('cuda:0') if torch.cuda.is_available() else torch.device('cpu')
         self.model.to(self.device)
@@ -37,7 +37,7 @@ class DeepImageDescriptor:
         layer = self.model._modules.get('avgpool')
         # Create a vector of zeros that will hold our feature vector
         # The 'avgpool' layer has an output size of 512
-        self.embedding = torch.zeros(self.batch_size, 512, 1, 1)
+        self.embedding = torch.zeros(1, 512, 1, 1)
         # Define a function that will copy the output of a layer
         def copy_data(m, i, o):
             self.embedding.copy_(o.data)
@@ -47,9 +47,16 @@ class DeepImageDescriptor:
         self.center_transform = crop_transform(crop_size, random=False)
         self.random_transform = crop_transform(crop_size, random=True)
 
-    def img2vec_batched(self, input_img):
+    def img2vec_batched(self, input_imgs, normalize=True):
+        self.embedding = torch.zeros(len(input_imgs), 512, 1, 1)
+
         with torch.no_grad():
-            input_batch = torch.stack([self.random_transform(input_img) if idx > 0 else self.center_transform(input_img) for idx in range(self.batch_size)])
+            input_batch = torch.stack([self.center_transform(img) for img in input_imgs ])
             self.model(input_batch.to(self.device))
+            out = self.embedding
+
+            if normalize: 
+                out = torch.nn.functional.normalize(out, dim=2)
+
             out = self.embedding.squeeze().numpy()
             return np.copy(out)

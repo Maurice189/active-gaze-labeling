@@ -72,7 +72,7 @@ import {
   let trainPerfChart;
   let trainPerfContext;
 
-  let evalData = [{}];
+  let evalData = [{label_acc: {}, total_acc: 0}];
   let evalChart;
   let evalContext;
 
@@ -118,6 +118,8 @@ import {
   let densityMapIntensity = 10;
   let densityMapKernelSize = 41;
 
+  let maxUncertaintyVal = 0;
+
   $: invertedSelected, function () {
       $SelectedItems = invertSelection($SelectedItems);
   }
@@ -130,6 +132,7 @@ import {
   }
 
   onMount(() => {
+    /*
       fetch('http://127.0.0.1:5000/state/reset')
       .then((response) => response.json())
       .then((data) => {
@@ -138,7 +141,7 @@ import {
       })
       .catch((error) => {
         console.error('Error:', error);
-      });
+      });*/
 
       fetch('http://127.0.0.1:5000/thumbnails/sizes')
       .then((response) => response.json())
@@ -150,7 +153,6 @@ import {
         console.error('Error:', error);
       });
 });
-
 
   function filterSelected(entries, selected) {
     for (let idx = 0; idx < entries.length; idx++) {
@@ -230,6 +232,7 @@ import {
                                         label: label, 
                                         brushable: true,
                                         committed: false,
+                                        train_weight: 1,
                                         filenames: state.fixations[fid].filenames, 
                                         positions: state.fixations[fid].positions,
                                         positions_1d: state.fixations[fid].positions_1d,
@@ -255,12 +258,9 @@ import {
       $clusterDefinition['s'] = {name: 'selected', assigned: [],  color: '#000000', trainable: false};
       classifierLabelSelected = Object.fromEntries(Object.keys(state.labels).map(l => [l, false]));
 
+      evalData = [{label_acc: {}, total_acc: 0},...state.eval];
+      //trainPerfData = {'train': state['train'], 'val': state['val']};
       displayedCluster = 's';
-
-      /*
-      console.log($sampleDefinition);
-      console.log($clusterDefinition);
-      */
 
       fetchCentroids();
       awaitingServerCompute = false;
@@ -268,6 +268,7 @@ import {
 	}
 
   function requestLoadClassifier(filename) {
+    console.log('LOAD CLASSIFIER');
 		fetch('./loadClassifier/' + filename)
     .then((response) => response.json())
     .then((data) => {
@@ -283,10 +284,8 @@ import {
           $sampleDefinition[fid].labelDistr = Object.fromEntries(Object.keys($clusterDefinition).map(l => [l, 0.0]));
         }
 
-        evalData = [{},...data['eval']];
+        evalData = [{label_acc: {}, total_acc: 0},...data['eval']];
         trainPerfData = {'train': data['train'], 'val': data['val']};
-        //console.log(trainPerfData);
-        //console.log($clusterDefinition);
     });
 	}
 
@@ -314,6 +313,12 @@ import {
   function requestClassifyUnlabeled () {
       awaitingClassify = true;
 
+      for(const l of Object.keys($clusterDefinition)) {
+        if (l.substring(0, 2) === "t_") {
+          addClusterTo(l, 'u');
+        }
+      }
+
       fetch('http://127.0.0.1:5000/classifyFixations', {
         method: 'POST',
         headers: {
@@ -327,7 +332,7 @@ import {
       .then((response) => response.json())
       .then((data) => {
         awaitingClassify = false;
-        let maxEntropy = 0;
+        let maxConfidence = maxUncertaintyVal;
         //console.log(data);
 
         for (const [fid, d] of Object.entries(data)) {
@@ -336,13 +341,15 @@ import {
           $sampleDefinition[fid].labelDistr = d.labelDistr;
           $sampleDefinition[fid].samplePred = d.samplePred;
           $sampleDefinition[fid].confidence = d.entropy;
-          $sampleDefinition[fid].label = "t_" + d.max_label;
+          $sampleDefinition[fid].label = "t_" + d.label;
 
-          $clusterDefinition["t_" + d.max_label].assigned.push(fid);
+          $clusterDefinition["t_" + d.label].assigned.push(fid);
           $clusterDefinition[prevLabel].assigned = $clusterDefinition[prevLabel].assigned.filter(x => x != fid)
 
-          maxEntropy = Math.max(maxEntropy, $sampleDefinition[fid].confidence);
+          maxConfidence = Math.max(maxConfidence, $sampleDefinition[fid].confidence);
         }
+
+        maxUncertaintyVal = maxConfidence;
 
         //console.log($sampleDefinition);
       })
@@ -352,13 +359,19 @@ import {
       });
   }
 
+  function getTrainingWeight(srcLabel, dstLabel) {
+    return srcLabel.substring(0, 2) === "t_" && dstLabel !== srcLabel.substring(2) ? 2 : 1;
+  }
 
   function addFixationTo(fid, newLabel) {
     const oldLabel = $sampleDefinition[fid].label;
+
+    $sampleDefinition[fid].train_weight = getTrainingWeight(oldLabel, newLabel);
     $sampleDefinition[fid].label = newLabel;
-      if (oldLabel !== 'c') {
-          $sampleDefinition[fid].labelDistr = peakedDistr(newLabel);
-      }
+
+    if (oldLabel !== 'c') {
+        $sampleDefinition[fid].labelDistr = peakedDistr(newLabel);
+    }
     $sampleDefinition[fid].confidence = 0;
     $clusterDefinition[oldLabel].assigned = $clusterDefinition[oldLabel].assigned.filter(x => x != fid);
     $clusterDefinition[newLabel].assigned.push(fid)
@@ -376,7 +389,8 @@ import {
       const prevLabel = $sampleDefinition[idx].label;
       $sampleDefinition[idx].label = dstLabel;
       $sampleDefinition[idx].color = $clusterDefinition[dstLabel].color;
-      $sampleDefinition[idx].confidence = 0;
+      //$sampleDefinition[idx].confidence = 0;
+      $sampleDefinition[idx].train_weight = getTrainingWeight(prevLabel, dstLabel);
 
       if (srcLabel !== 'c') {
           $sampleDefinition[idx].labelDistr = peakedDistr(dstLabel);
@@ -449,13 +463,14 @@ import {
 
   function updateEvalStats(stats) {
       const numEpochs = stats.length;
+      console.log(stats);
 
       let lineData = {
         labels: [...Array(numEpochs).keys()].map(n => (n+1)+". Iteration"),
         datasets: getTrainingLabels().map(l => (
           {
             label: $clusterDefinition[l].name,
-            data: stats.map(di => di[l] !== undefined ? di[l] : 0),
+            data: stats.map(di => di.label_acc[l] !== undefined ? di.label_acc[l] : 0),
             backgroundColor: $clusterDefinition[l].color,
           })
         )
@@ -555,6 +570,12 @@ import {
     );
   }
 
+  function resetTrainingWeights() {
+      for (const fix of Object.values($sampleDefinition)) {
+        fix.train_weight = fix.committed ? 0.5 : 1.0;
+      }
+  }
+
   function requestRecordings(size) {
       awaitingFetchedSamples = true;
 
@@ -566,13 +587,17 @@ import {
 
         for (const fix of Object.values($sampleDefinition)) {
           fix.committed = trainingLabels.includes(fix.label) || fix.label === 'd';
+          fix.confidence = 0;
         }
+
+        resetTrainingWeights();
 
         for (const fid of Object.keys(data.fixations)) {
           $sampleDefinition[fid] = {color: $clusterDefinition['u'].color, 
                                     label: 'u', 
                                     brushable: true,
                                     committed: false,
+                                    train_weight: 1,
                                     positions: data.fixations[fid].positions,
                                     positions_1d: data.fixations[fid].positions_1d,
                                     distances: data.fixations[fid].distances,
@@ -596,7 +621,7 @@ import {
       });
 	}
 
-  function requestTrainClassifier() {
+  function requestTrainClassifier(mode) {
       awaitingTraining = true;
 
       const trainingLabels = getTrainingLabels();
@@ -608,6 +633,9 @@ import {
           }
       }
 
+      const fid_weights = Object.fromEntries(train_fids.map(fid => [fid, $sampleDefinition[fid].train_weight]));
+      console.log(fid_weights);
+
       fetch('http://127.0.0.1:5000/trainClassifier', {
         method: 'POST',
         headers: {
@@ -615,7 +643,9 @@ import {
         },
         body: JSON.stringify({
           'labels': Object.fromEntries(trainingLabels.map(label => [label, $clusterDefinition[label]])),
+          'mode': mode,
           'train_fids': train_fids,
+          'fix_weights': fid_weights,
           'params': {'validation_split': 0.2, 'num_workers': 1, 'num_epochs': numEpochs[0]}
         }),
       })
@@ -623,7 +653,8 @@ import {
       .then((data) => {
         awaitingTraining = false;
         trainPerfData = {'train': data['train'], 'val': data['val']};
-        evalData = [{},...data['eval']];
+        evalData = [{label_acc: {}, total_acc: 0},...data['eval']];
+        resetTrainingWeights();
       })
       .catch((error) => {
         awaitingTraining = false;
@@ -732,7 +763,7 @@ import {
 <div style="position: absolute; width: 100%; height: 100%; background-color: black; opacity: 0.75; z-index: 100;">
 <div style="position: relative; top: 40%; margin: 0 auto; width: 20rem;">
   <Spinner style="position: relative; width: 5rem; height: 5rem; left: calc(10rem - 2.5rem);" color="light" type="grow" class="m-1" />
-  <p style="color: #666; text-align: center; width: 100%; overflow: scroll; padding: 1em;">WAITING FOR SERVER RESPONSE ...</p>
+  <p style="color: #666; text-align: center; width: 100%; padding: 1em;">WAITING FOR SERVER RESPONSE ...</p>
 </div>
 </div>
 {/if}
@@ -1176,10 +1207,7 @@ import {
               </h5>
               <span style="color: #888888">
                 {#if trainPerfData !== undefined}
-                  <!--
-                  Current validation accuracy : {Math.round(trainPerfData.val.acc.slice(-1)*100, 1)}% 
-                  -->
-                  <Badge rounded pill color="success">Current Acc.: {(100*mean_fn(Object.values(evalData[evalData.length-1]))).toFixed(2)}% </Badge>
+                  <Badge rounded pill color="success">Current Acc.: {(100*evalData[evalData.length-1].total_acc).toFixed(2)}% </Badge>
                 {/if}
               </span>
                   <Badge rounded pill color="primary">{evalData.length}. Iteration</Badge>
@@ -1212,11 +1240,14 @@ import {
             pips 
           />
           <p><b>Actions:</b></p>
-          <Button disabled={awaitingFetchedSamples} on:click={(e) => requestTrainClassifier()} outline>
-              Train Classifier
+          <Button disabled={awaitingFetchedSamples} on:click={(e) => requestTrainClassifier('train')} outline>
+              (Re)train classifier
+          </Button>
+          <Button disabled={awaitingFetchedSamples} on:click={(e) => requestTrainClassifier('fine_tune')} outline>
+              Fine-tune classifier
           </Button>
           <Button disabled={awaitingClassify} on:click={(e) => requestClassifyUnlabeled()} outline>
-                Classify <u>{$clusterDefinition['u'].assigned.length}</u> unlabeled instances
+                Predict on <u>{$clusterDefinition['u'].assigned.length}</u> unlabeled instances
           </Button>
         </AccordionItem>
 
@@ -1246,7 +1277,7 @@ import {
                   <!--
                   <CSlider values={[...Array(100).keys()].map(x => Math.random())} on:valueChanged={(e) => {thresholdRange = e.detail.values;}} />
                   -->
-                  <CdfSlider values={Object.values($sampleDefinition).filter(s => !s.committed).map(s => s.confidence)} on:valueChanged={(e) => {thresholdRange = e.detail.values;}} />
+                  <CdfSlider values={Object.values($sampleDefinition).filter(s => !s.committed).map(s => s.confidence)} on:valueChanged={(e) => {thresholdRange = e.detail.values;}} maxValue={maxUncertaintyVal} />
               </ListGroupItem>
               <ListGroupItem>
                 {#if trainPerfData !== undefined}

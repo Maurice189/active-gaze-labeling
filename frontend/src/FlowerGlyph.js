@@ -61,7 +61,7 @@
             const petalData = this.flowerPetalsData[labels[n]];
 
             let v = (x) => {
-                if (x < 0.1)
+                if (x < 0.01)
                     return 0;
                 return 0.5 + x*0.5;
             };
