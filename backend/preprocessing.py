@@ -11,7 +11,7 @@ if __name__ == '__main__':
     parser.add_argument('--gaze_config', type=Path, required=True)
     parser.add_argument('--out_dir', type=Path, default=Path('D:\\Projects\\active-gaze-labeling\\public'))
     parser.add_argument('--crop_sizes', type=int, nargs='+', required=True)
-    parser.add_argument('--gaze_error_pix', type=int, default=0)
+    #parser.add_argument('--gaze_error_pix', type=int, default=0)
 
     args = parser.parse_args()
     fixations = {}
@@ -30,14 +30,14 @@ if __name__ == '__main__':
         with open(FIXATIONS_DIR / rec_dir.stem, 'wb') as f:
             pickle.dump(rec.fixations, f)
 
-        rec.create_overlays(skip_exist=True)
+        rec.create_overlays(skip_exist=False)
 
         for cropsize in args.crop_sizes:
-            rec.create_thumbnails(cropsize=cropsize, skip_exist=True)
+            rec.create_thumbnails(cropsize=cropsize, skip_exist=False)
 
         for cropsize in args.crop_sizes:
             rec.remove_duplicate_thumbnails(cropsize=cropsize, threshold=0.05)
 
         for cropsize in args.crop_sizes:
-            rec.extract_features(cropsize=cropsize, gaze_error_pix=args.gaze_error_pix, normalize=False)
-            rec.extract_features(cropsize=cropsize, gaze_error_pix=args.gaze_error_pix, normalize=True)
+            rec.extract_features(cropsize=cropsize, gaze_error_pix=0, normalize=False)
+            rec.extract_features(cropsize=cropsize, gaze_error_pix=0, normalize=True)

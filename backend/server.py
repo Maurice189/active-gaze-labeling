@@ -13,15 +13,10 @@ from train import train, load_model, predict, save_model, model_to_cpu, model_to
 
 # ****************************************************************************
 
-#PUBLIC_DIR = Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public\\\PupilArtGallery')
-#TARGET_CROP_SIZE = '250x250'
-
-PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\\cards')
-TARGET_CROP_SIZE = '175x175'
+PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\puzzle')
+TARGET_CROP_SIZE = '200x200'
 
 FRONTEND_DIR = Path('D:\\Projects\\active-gaze-labeling\\frontend')
-
-
 THUMBNAIL_DIR = PUBLIC_DIR / 'thumbnails'
 OVERLAY_DIR = PUBLIC_DIR / 'overlays'
 FIXATIONS_DIR = PUBLIC_DIR / 'fixations'
@@ -73,8 +68,8 @@ class AppState:
                 fix = pickle.load(f)
                 self.all_fixations = self.all_fixations | fix
 
-        self.fid_order = list(self.all_fixations.keys())
-        random.shuffle(self.fid_order)
+        self.fix_load_order = list(self.all_fixations.keys())
+        random.shuffle(self.fix_load_order)
 
 
     def make_session_dir(self):
@@ -119,13 +114,14 @@ class AppState:
         self.umap_1d = umap.UMAP(
                 n_neighbors=5,
                 n_components=1,
+                n_jobs=16,
                 min_dist=.5,
                 metric="cosine")
 
         self.umap = umap.UMAP(n_neighbors=params['n_neighbors'],
                 n_components=2,
                 target_weight=0.75,
-                n_jobs=8,
+                n_jobs=16,
                 min_dist=params['min_dist'],
                 metric="cosine")
 
@@ -209,7 +205,6 @@ class AppState:
 
         model = model_to_cpu(model)
         return {'total_acc': total_perf, 'label_acc': label_perf}
-
 
 
     def classify_fixations(self, test_fids, classifier):
@@ -309,7 +304,7 @@ class AppState:
         if len(self.fixations.keys()) >= len(self.all_fixations.keys()):
             raise RuntimeError('No fixations to read!')
 
-        fid = self.fid_order.pop()
+        fid = self.fix_load_order.pop()
         fix = self.all_fixations[fid]
         fix.reset_label_distribution()
         fix.precompute(cropsize=TARGET_CROP_SIZE)
@@ -430,22 +425,16 @@ def requestPullState(path):
     }
 
 
-
-
 @app.route("/recordings/<int:count>", methods=['GET', 'POST'])
 def requestLoadRecordings(count):
-    new_fix = {}
-    print('OK0')
+    loaded_fix = {}
     for _ in range(count):
         fid, fix = state.read_next_fixation()
-        new_fix[fid] = fix
-
-    print('OK1')
-    state.fixation_embedding(new_fix)
-    print(state.fixations)
+        loaded_fix[fid] = fix
+    state.fixation_embedding(loaded_fix)
 
     return {
-        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in new_fix.items()},
+        'fixations': {fid: fix.json_dict(cropsize=TARGET_CROP_SIZE) for fid, fix in loaded_fix.items()},
         'count_loaded': len(state.fixations.keys()),
         'count_total': len(state.all_fixations.keys())
     }

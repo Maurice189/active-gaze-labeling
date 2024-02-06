@@ -22,8 +22,10 @@ class Fixation:
         thumbnail_dir.mkdir(exist_ok=True, parents=True)
         return thumbnail_dir
 
+
     def reset_label_distribution(self):
         self.labelDistr = {'u': 1.0}
+
 
     def nn_input_indices(self, cropsize, num_samples):
         num_features = len(list(self.sample_paths(cropsize=cropsize)))
