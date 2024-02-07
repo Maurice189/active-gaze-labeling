@@ -30,10 +30,10 @@ if __name__ == '__main__':
         with open(FIXATIONS_DIR / rec_dir.stem, 'wb') as f:
             pickle.dump(rec.fixations, f)
 
-        rec.create_overlays(skip_exist=False)
+        rec.create_overlays(skip_exist=True)
 
         for cropsize in args.crop_sizes:
-            rec.create_thumbnails(cropsize=cropsize, skip_exist=False)
+            rec.create_thumbnails(cropsize=cropsize, skip_exist=True)
 
         for cropsize in args.crop_sizes:
             rec.remove_duplicate_thumbnails(cropsize=cropsize, threshold=0.05)

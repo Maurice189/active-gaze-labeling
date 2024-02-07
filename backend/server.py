@@ -13,7 +13,7 @@ from train import train, load_model, predict, save_model, model_to_cpu, model_to
 
 # ****************************************************************************
 
-PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\puzzle')
+PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\board_games')
 TARGET_CROP_SIZE = '200x200'
 
 FRONTEND_DIR = Path('D:\\Projects\\active-gaze-labeling\\frontend')
@@ -123,7 +123,7 @@ class AppState:
                 target_weight=0.75,
                 n_jobs=16,
                 min_dist=params['min_dist'],
-                metric="cosine")
+                metric="euclidean")
 
     def save_transform(self):
         self.transform_file = datetime.now().strftime("%d_%m_%Y - %H_%M_%S")
@@ -292,7 +292,7 @@ class AppState:
         self.labels = fix_labels
 
         labels_assignment = self.label_assignment(fix_labels)
-        fix_features, _ = load_features(self.fixations, cropsize=TARGET_CROP_SIZE, all_samples=False)
+        fix_features, _ = load_features(self.fixations, cropsize=TARGET_CROP_SIZE, all_samples=False, normalized=False)
 
         fix_features = torch.from_numpy(fix_features)
         self.umap.fit(fix_features, labels_assignment)
@@ -314,7 +314,7 @@ class AppState:
 
 
     def fixation_embedding(self, fixations):
-        sample_features, sample_lengths = load_features(fixations, cropsize=TARGET_CROP_SIZE)
+        sample_features, sample_lengths = load_features(fixations, cropsize=TARGET_CROP_SIZE, normalized=False)
         sample_features = torch.from_numpy(sample_features)
 
         embedding_2d = self.umap.transform(sample_features)

@@ -70,12 +70,17 @@ def pairwise_distances(features):
     return dist_mat
 
 
-def load_features(fixations, cropsize, all_samples=True):
+def load_features(fixations, cropsize, all_samples=True, normalized=False):
     features = []
     lengths = {}
 
     for fid, fix in tqdm(fixations.items(), unit='fixations', desc='feature_extraction'):
-        feature_path = fix.fix_path(cropsize) / 'features.npy'
+
+        if normalized:
+            feature_path = fix.fix_path(cropsize) / 'features_unit.npy'
+        else:
+            feature_path = fix.fix_path(cropsize) / 'features.npy'
+
         vec = np.load(feature_path)
 
         if len(vec.shape) == 1:

@@ -132,7 +132,6 @@ import {
   }
 
   onMount(() => {
-    /*
       fetch('http://127.0.0.1:5000/state/reset')
       .then((response) => response.json())
       .then((data) => {
@@ -141,7 +140,7 @@ import {
       })
       .catch((error) => {
         console.error('Error:', error);
-      });*/
+      });
 
       fetch('http://127.0.0.1:5000/thumbnails/sizes')
       .then((response) => response.json())
