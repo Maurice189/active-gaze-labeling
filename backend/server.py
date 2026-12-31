@@ -1,4 +1,5 @@
 import json
+import os
 import pickle
 import torch
 import umap
@@ -13,10 +14,15 @@ from train import train, load_model, predict, save_model, model_to_cpu, model_to
 
 # ****************************************************************************
 
-PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\Kunstausstellung')
-TARGET_CROP_SIZE = '175x175'
+REPO_DIR = Path(__file__).resolve().parent.parent
 
-FRONTEND_DIR = Path('D:\\Projects\\active-gaze-labeling\\frontend')
+# Preprocessed dataset to label (output of preprocessing.py). Override with AGL_DATASET_DIR.
+PUBLIC_DIR = Path(os.environ.get('AGL_DATASET_DIR', REPO_DIR / 'public' / 'Kunstausstellung'))
+# Thumbnail size used for features and display; must exist under <dataset>/thumbnails.
+TARGET_CROP_SIZE = os.environ.get('AGL_CROP_SIZE', '175x175')
+
+FRONTEND_DIR = Path(os.environ.get('AGL_FRONTEND_DIR', REPO_DIR / 'frontend'))
+ASSETS_DIR = Path(__file__).resolve().parent / 'assets'
 THUMBNAIL_DIR = PUBLIC_DIR / 'thumbnails'
 OVERLAY_DIR = PUBLIC_DIR / 'overlays'
 FIXATIONS_DIR = PUBLIC_DIR / 'fixations'
@@ -360,7 +366,7 @@ def thumbnail(size, path):
 @app.route("/overlays/<path:path>")
 def overlay(path):
     if not (OVERLAY_DIR / path).is_file():
-        return send_from_directory(OVERLAY_DIR, 'eof.png')
+        return send_from_directory(ASSETS_DIR, 'eof.png')
     return send_from_directory(OVERLAY_DIR, path)
 
 

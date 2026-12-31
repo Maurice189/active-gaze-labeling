@@ -2,10 +2,11 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 # Apply the default theme
 sns.set_theme(font_scale=1.25)
+import os
 from pathlib import Path
 from train import load_model
 
-PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\selection')
+PUBLIC_DIR = Path(os.environ.get('AGL_DATASET_DIR', Path(__file__).resolve().parent.parent / 'public' / 'selection'))
 CLASSIFIER_DIR = PUBLIC_DIR / 'classifiers'
 
 def load_classifier(path):

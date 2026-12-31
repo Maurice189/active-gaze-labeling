@@ -9,7 +9,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--dataset_dir', type=Path, required=True)
     parser.add_argument('--gaze_config', type=Path, required=True)
-    parser.add_argument('--out_dir', type=Path, default=Path('D:\\Projects\\active-gaze-labeling\\public'))
+    parser.add_argument('--out_dir', type=Path, default=Path(__file__).resolve().parent.parent / 'public')
     parser.add_argument('--crop_sizes', type=int, nargs='+', required=True)
     #parser.add_argument('--gaze_error_pix', type=int, default=0)
 

@@ -130,3 +130,10 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
