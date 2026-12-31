@@ -15,13 +15,6 @@ for the remaining fixations (active learning).
 - Node.js (for building the frontend)
 - A CUDA GPU is optional but recommended for feature extraction and training.
 
-### gazeutils dependency
-
-The backend imports `gazeutils` (package `gaze-utils`) to load gaze data and
-generate thumbnails (see [backend/recording.py](backend/recording.py)). This
-package is **not on PyPI and not included in this repository**. You need it
-before you can run `preprocessing.py`.
-
 ## Installation
 
 ```bash
@@ -30,7 +23,6 @@ cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate   Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-pip install <path-to>/gaze_utils-0.1-py3-none-any.whl
 
 # Frontend
 cd ../frontend
@@ -51,7 +43,10 @@ MyDataset/
   P02/  gaze.csv  scene.mp4
 ```
 
-`--gaze_config` is a JSON file that tells `gazeutils` how to parse `gaze.csv`.
+`--gaze_config` is a JSON file that maps the columns of `gaze.csv` to the fields the
+loader expects. Presets for Pupil Labs, EyeLink, and SMI are in
+[backend/gazeutils/presets/](backend/gazeutils/presets/); copy one and adapt it to
+your export format.
 
 ```bash
 cd backend
@@ -97,6 +92,7 @@ backend/
   fixation.py        Fixation data structure
   model.py, train.py Fixation classifier and training loop
   Img2Vec/           ResNet-18 image descriptor
+  gazeutils/         Vendor-agnostic gaze file loading and thumbnail utilities
   notebooks/         Exploratory analysis notebooks
 frontend/src/        Svelte components (App, EmbeddingView, ThumbnailList, ...)
 ```
