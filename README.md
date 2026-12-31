@@ -117,22 +117,6 @@ Research using this software should cite:
 > Trust Building," *IEEE Transactions on Visualization and Computer Graphics*, vol. 31,
 > no. 7, pp. 3942–3956, July 2025, doi: [10.1109/TVCG.2024.3392476](https://doi.org/10.1109/TVCG.2024.3392476).
 
-```bibtex
-@article{koch2025activegaze,
-  author   = {Koch, Maurice and Cao, Nan and Weiskopf, Daniel and Kurzhals, Kuno},
-  title    = {Active Gaze Labeling: Visualization for Trust Building},
-  journal  = {IEEE Transactions on Visualization and Computer Graphics},
-  year     = {2025},
-  volume   = {31},
-  number   = {7},
-  pages    = {3942--3956},
-  doi      = {10.1109/TVCG.2024.3392476},
-  keywords = {Data visualization; Uncertainty; Labeling; Data models; Annotations;
-              Task analysis; Gaze tracking; Visual analytics; eye tracking;
-              uncertainty; active learning; trust building}
-}
-```
-
 ## License
 
 [MIT](LICENSE)
