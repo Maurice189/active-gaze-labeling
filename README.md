@@ -1,14 +1,14 @@
 # Active Gaze Labeling
 
+This is the implementation accompanying the paper
+[*Active Gaze Labeling: Visualization for Trust Building*](https://doi.org/10.1109/TVCG.2024.3392476)
+(IEEE TVCG, 2025). See [Citation](#citation).
+
 An interactive visual analytics tool for labeling fixations in mobile eye-tracking
 recordings. Gaze-centered image patches from each fixation are embedded with a
 pretrained ResNet-18 and projected with (supervised) UMAP. Fixations are labeled
 in the embedding view, a classifier is trained on those labels, and labels for
 the remaining fixations are proposed by the classifier (active learning).
-
-This is the implementation accompanying the paper
-[*Active Gaze Labeling: Visualization for Trust Building*](https://doi.org/10.1109/TVCG.2024.3392476)
-(IEEE TVCG, 2025). See [Citation](#citation).
 
 - **backend/** is a Python/Flask server: preprocessing, feature extraction, UMAP, and classifier training.
 - **frontend/** is a Svelte web UI: embedding view, thumbnails, labeling, and classifier management.
