@@ -2,9 +2,9 @@
 
 An interactive visual analytics tool for labeling fixations in mobile eye-tracking
 recordings. Gaze-centered image patches from each fixation are embedded with a
-pretrained ResNet-18 and projected with (supervised) UMAP. You label fixations in
-the embedding view, train a classifier on those labels, and let it propose labels
-for the remaining fixations (active learning).
+pretrained ResNet-18 and projected with (supervised) UMAP. Users label fixations
+in the embedding view, train a classifier on those labels, and let it propose
+labels for the remaining fixations (active learning).
 
 This is the implementation accompanying the paper
 [*Active Gaze Labeling: Visualization for Trust Building*](https://doi.org/10.1109/TVCG.2024.3392476)
@@ -49,8 +49,8 @@ MyDataset/
 
 `--gaze_config` is a JSON file that maps the columns of `gaze.csv` to the fields the
 loader expects. Presets for Pupil Labs, EyeLink, and SMI are in
-[backend/gazeutils/presets/](backend/gazeutils/presets/); copy one and adapt it to
-your export format.
+[backend/gazeutils/presets/](backend/gazeutils/presets/) and can be adapted to
+other export formats.
 
 ```bash
 cd backend
@@ -111,7 +111,7 @@ frontend/src/        Svelte components (App, EmbeddingView, ThumbnailList, ...)
 
 ## Citation
 
-If you use this software in your research, please cite:
+Research using this software should cite:
 
 > M. Koch, N. Cao, D. Weiskopf, and K. Kurzhals, "Active Gaze Labeling: Visualization for
 > Trust Building," *IEEE Transactions on Visualization and Computer Graphics*, vol. 31,
