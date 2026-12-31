@@ -1,24 +1,22 @@
-import numpy as np
 import argparse
-import utils
 import pickle
 
-from tqdm import tqdm
+from recording import Recording
 from pathlib import Path
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--dataset_dir', type=Path, required=True)
-    parser.add_argument('--out_dir', type=Path, default=Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public'))
+    parser.add_argument('--gaze_config', type=Path, required=True)
+    parser.add_argument('--out_dir', type=Path, default=Path(__file__).resolve().parent.parent / 'public')
     parser.add_argument('--crop_sizes', type=int, nargs='+', required=True)
-    parser.add_argument('--gaze_error_pix', type=int, default=0)
+    #parser.add_argument('--gaze_error_pix', type=int, default=0)
 
     args = parser.parse_args()
     fixations = {}
 
-    RECORING_DIRS = [x for x in args.dataset_dir.iterdir() if x.is_dir()]
-
+    RECORDING_DIRS = [x for x in args.dataset_dir.iterdir() if x.is_dir()]
     THUMBNAIL_DIR = args.out_dir / args.dataset_dir.stem / 'thumbnails'
     FIXATIONS_DIR = args.out_dir / args.dataset_dir.stem / 'fixations'
     OVERLAY_DIR = args.out_dir / args.dataset_dir.stem / 'overlays'
@@ -27,19 +25,19 @@ if __name__ == '__main__':
     FIXATIONS_DIR.mkdir(exist_ok=True, parents=True)
     OVERLAY_DIR.mkdir(exist_ok=True, parents=True)
 
-    for rec_dir in RECORING_DIRS:
-        rec = utils.Recording(rec_dir, THUMBNAIL_DIR, OVERLAY_DIR, gaze_config_file=args.dataset_dir / 'pupil.json', resampling_args=None)
-        for fid, fix in rec.fixations.items():
-            with open(FIXATIONS_DIR / fid, 'wb') as f:
-                pickle.dump(fix, f)
+    for rec_dir in RECORDING_DIRS:
+        rec = Recording(rec_dir, THUMBNAIL_DIR, OVERLAY_DIR, gaze_config_file=args.gaze_config)
+        with open(FIXATIONS_DIR / rec_dir.stem, 'wb') as f:
+            pickle.dump(rec.fixations, f)
 
-        rec.create_overlays()
+        rec.create_overlays(skip_exist=True)
 
         for cropsize in args.crop_sizes:
-            rec.create_thumbnails(cropsize=cropsize)
+            rec.create_thumbnails(cropsize=cropsize, skip_exist=True)
 
         for cropsize in args.crop_sizes:
             rec.remove_duplicate_thumbnails(cropsize=cropsize, threshold=0.05)
 
         for cropsize in args.crop_sizes:
-            rec.extract_features(cropsize=cropsize, gaze_error_pix=args.gaze_error_pix, batch_size=0)
+            rec.extract_features(cropsize=cropsize, gaze_error_pix=0, normalize=False)
+            rec.extract_features(cropsize=cropsize, gaze_error_pix=0, normalize=True)

@@ -4,7 +4,7 @@
     Modal,
     Input,
     InputGroup,
-    ModalFooter, ModalBody, ModalHeader, Alert, FormGroup, Label, Form, InputGroupText
+    ModalFooter, ModalBody, ModalHeader, Icon, InputGroupText
   } from 'sveltestrap';
 
   import {createEventDispatcher} from 'svelte';
@@ -13,7 +13,7 @@
   const dispatch = createEventDispatcher();
   export let modalInput = {modal: "none", cluster: "s"};
   let clusterName = "";
-  let colorRGB;
+  let colorRGB = '#000000';
 
   function closeModal(data, canceled) {
     dispatch('closed', {'modal': modalInput.modal, 'data': data, 'canceled': canceled});
@@ -46,20 +46,24 @@
   {:else if modalInput.modal === "delete"}
     <ModalHeader toggle={closeModal}>Confirm delete</ModalHeader>
     <ModalBody>
-      Are you sure you want to remove the group "{$clusterDefinition[modalInput.cluster].name}"?
+      Are you sure you want to remove label: "{$clusterDefinition[modalInput.cluster].name}"?
     </ModalBody>
     <ModalFooter>
       <Button color="primary" on:click={(e) => closeModal({}, false)}>Confirm</Button>
       <Button color="secondary" on:click={(e) => closeModal({}, true)}>Cancel</Button>
     </ModalFooter>
   {:else if modalInput.modal === "new"}
-    <ModalHeader toggle={closeModal}>Create new cluster</ModalHeader>
+    <ModalHeader toggle={closeModal}>
+      <Icon name="sticky"/>
+      Create new label: "<i>{clusterName}</i>"
+    </ModalHeader>
     <ModalBody>
         <InputGroup>
           <InputGroupText>Name</InputGroupText>
           <Input bind:value={clusterName} placeholder={"name"} />
         </InputGroup>
-        <InputGroup style="width: 30%;">
+        <br />
+        <InputGroup style="width: 200px;">
           <InputGroupText>Color</InputGroupText>
           <Input
             bind:value={colorRGB}
