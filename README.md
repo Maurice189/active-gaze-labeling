@@ -38,6 +38,9 @@ npm run build        # outputs frontend/public/bundle.{js,css}
 
 ## Usage
 
+The eye-tracking datasets used in the paper are not publicly available. The tool
+can be used with any mobile eye-tracking recordings in the format described below.
+
 ### 1. Preprocess a dataset
 
 A dataset is a directory with one sub-directory per recording. Each recording
