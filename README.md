@@ -6,6 +6,10 @@ pretrained ResNet-18 and projected with (supervised) UMAP. You label fixations i
 the embedding view, train a classifier on those labels, and let it propose labels
 for the remaining fixations (active learning).
 
+This is the implementation accompanying the paper
+[*Active Gaze Labeling: Visualization for Trust Building*](https://doi.org/10.1109/TVCG.2024.3392476)
+(IEEE TVCG, 2025). See [Citation](#citation).
+
 - **backend/** is a Python/Flask server: preprocessing, feature extraction, UMAP, and classifier training.
 - **frontend/** is a Svelte web UI: embedding view, thumbnails, labeling, and classifier management.
 
@@ -104,6 +108,30 @@ frontend/src/        Svelte components (App, EmbeddingView, ThumbnailList, ...)
   by Sasank Chilamkurthy (BSD-3-Clause).
 - [backend/Img2Vec/image_descriptor.py](backend/Img2Vec/image_descriptor.py) is partly based on
   `josharnoldjosh/Resnet-Extract-Image-Feature-Pytorch-Python`.
+
+## Citation
+
+If you use this software in your research, please cite:
+
+> M. Koch, N. Cao, D. Weiskopf, and K. Kurzhals, "Active Gaze Labeling: Visualization for
+> Trust Building," *IEEE Transactions on Visualization and Computer Graphics*, vol. 31,
+> no. 7, pp. 3942–3956, July 2025, doi: [10.1109/TVCG.2024.3392476](https://doi.org/10.1109/TVCG.2024.3392476).
+
+```bibtex
+@article{koch2025activegaze,
+  author   = {Koch, Maurice and Cao, Nan and Weiskopf, Daniel and Kurzhals, Kuno},
+  title    = {Active Gaze Labeling: Visualization for Trust Building},
+  journal  = {IEEE Transactions on Visualization and Computer Graphics},
+  year     = {2025},
+  volume   = {31},
+  number   = {7},
+  pages    = {3942--3956},
+  doi      = {10.1109/TVCG.2024.3392476},
+  keywords = {Data visualization; Uncertainty; Labeling; Data models; Annotations;
+              Task analysis; Gaze tracking; Visual analytics; eye tracking;
+              uncertainty; active learning; trust building}
+}
+```
 
 ## License
 
