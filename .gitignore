@@ -145,3 +145,6 @@ backend/notebooks/fix_pos.ipynb
 backend/notebooks/kernel_2d.ipynb
 backend/notebooks/scatter_2d.ipynb
 backend/Img2Vec/random_crop.ipynb
+
+# Editor settings
+.vscode/

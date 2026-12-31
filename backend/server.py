@@ -16,10 +16,19 @@ from train import train, load_model, predict, save_model, model_to_cpu, model_to
 
 REPO_DIR = Path(__file__).resolve().parent.parent
 
-# Preprocessed dataset to label (output of preprocessing.py). Override with AGL_DATASET_DIR.
-PUBLIC_DIR = Path(os.environ.get('AGL_DATASET_DIR', REPO_DIR / 'public' / 'Kunstausstellung'))
+# Preprocessed dataset to label (output of preprocessing.py).
+if 'AGL_DATASET_DIR' not in os.environ:
+    raise SystemExit('AGL_DATASET_DIR is not set. Point it to a dataset created by '
+                     'preprocessing.py, e.g. AGL_DATASET_DIR=../public/MyDataset')
+PUBLIC_DIR = Path(os.environ['AGL_DATASET_DIR'])
+if not (PUBLIC_DIR / 'fixations').is_dir():
+    raise SystemExit(f'{PUBLIC_DIR} is not a preprocessed dataset (no fixations/ directory). '
+                     'Run preprocessing.py first.')
 # Thumbnail size used for features and display; must exist under <dataset>/thumbnails.
 TARGET_CROP_SIZE = os.environ.get('AGL_CROP_SIZE', '175x175')
+if not (PUBLIC_DIR / 'thumbnails' / TARGET_CROP_SIZE).is_dir():
+    raise SystemExit(f'No {TARGET_CROP_SIZE} thumbnails in {PUBLIC_DIR}. Set AGL_CROP_SIZE to one of: '
+                     + ', '.join(p.name for p in (PUBLIC_DIR / 'thumbnails').glob('*')))
 
 FRONTEND_DIR = Path(os.environ.get('AGL_FRONTEND_DIR', REPO_DIR / 'frontend'))
 ASSETS_DIR = Path(__file__).resolve().parent / 'assets'

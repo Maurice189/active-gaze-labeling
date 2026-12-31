@@ -4,6 +4,8 @@ This is the implementation accompanying the paper
 [*Active Gaze Labeling: Visualization for Trust Building*](https://doi.org/10.1109/TVCG.2024.3392476)
 (IEEE TVCG, 2025). See [Citation](#citation).
 
+![Active Gaze Labeling interface](docs/screenshot.png)
+
 An interactive visual analytics tool for labeling fixations in mobile eye-tracking
 recordings. Gaze-centered image patches from each fixation are embedded with a
 pretrained ResNet-18 and projected with (supervised) UMAP. Fixations are labeled
@@ -74,7 +76,7 @@ Open <http://127.0.0.1:5000>. The frontend expects the server at this address.
 
 | Variable           | Default                       | Meaning                                    |
 |--------------------|-------------------------------|--------------------------------------------|
-| `AGL_DATASET_DIR`  | `public/Kunstausstellung`     | Preprocessed dataset to label              |
+| `AGL_DATASET_DIR`  | *(required)*                  | Preprocessed dataset to label              |
 | `AGL_CROP_SIZE`    | `175x175`                     | Thumbnail size (must exist in the dataset) |
 | `AGL_FRONTEND_DIR` | `frontend`                    | Location of the built frontend             |
 
