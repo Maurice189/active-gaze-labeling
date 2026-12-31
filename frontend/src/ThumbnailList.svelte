@@ -64,7 +64,10 @@
 <Row class="g-0">
       <ListGroup>
       {#each sorted(displayed, reversedSort) as entry, idx}
+        <!--
         <ListGroupItem style="background-color: {(idx % 2 === 0) ? "#eeeeee" : "#fafafa"};">
+        -->
+        <ListGroupItem style="background-color: #fff;">
             <Row style="padding: 0 1em 1em 1em;">
                   <ButtonDropdown size="sm" style="max-width: 80px;">
                     <DropdownToggle color="secondary" outline caret>

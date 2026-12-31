@@ -13,8 +13,8 @@ from train import train, load_model, predict, save_model, model_to_cpu, model_to
 
 # ****************************************************************************
 
-PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\board_games')
-TARGET_CROP_SIZE = '200x200'
+PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\Kunstausstellung')
+TARGET_CROP_SIZE = '175x175'
 
 FRONTEND_DIR = Path('D:\\Projects\\active-gaze-labeling\\frontend')
 THUMBNAIL_DIR = PUBLIC_DIR / 'thumbnails'
@@ -87,12 +87,15 @@ class AppState:
         return self.out_dir.stem
 
     def load_state(self, path):
+        self.fixations.clear()
+
         with open(SESSION_DIR / path / 'session.json', 'r') as f:
             d = json.load(f)
-            for fix_file in d['fixations']:
-                with open(FIXATIONS_DIR / fix_file, 'rb') as f:
-                    self.fixations[fix_file] = pickle.load(f)
-                    self.fixations[fix_file].reset_label_distribution()
+            for fix_id in d['fixations']:
+                self.fixations[fix_id] = self.all_fixations[fix_id]
+                self.fixations[fix_id].precompute(cropsize=TARGET_CROP_SIZE)
+                self.fixations[fix_id].positions_1d = [0] * len(self.fixations[fix_id].positions)
+                self.fixations[fix_id].reset_label_distribution()
 
             if 'transform' in d:
                 if not self.load_transform(d['transform']):
@@ -112,7 +115,7 @@ class AppState:
 
     def create_transform(self, params):
         self.umap_1d = umap.UMAP(
-                n_neighbors=5,
+                n_neighbors=3,
                 n_components=1,
                 n_jobs=16,
                 min_dist=.5,
@@ -123,7 +126,7 @@ class AppState:
                 target_weight=0.75,
                 n_jobs=16,
                 min_dist=params['min_dist'],
-                metric="euclidean")
+                metric="cosine")
 
     def save_transform(self):
         self.transform_file = datetime.now().strftime("%d_%m_%Y - %H_%M_%S")
@@ -152,8 +155,6 @@ class AppState:
             classifier_model, classifier_info = load_model(classifier_file)
             classifier_info['phase_stats']['train']['acc'] = [x for x in classifier_info['phase_stats']['train']['acc']]
             classifier_info['phase_stats']['val']['acc'] = [x for x in classifier_info['phase_stats']['val']['acc']]
-
-            print(classifier_model)
 
             total_params = sum(p.numel() for p in classifier_model.parameters() if p.requires_grad)
             print(f'# of trainable parameters: {total_params}')
@@ -227,7 +228,8 @@ class AppState:
 
             for idx in range(len(paths)):
                 #x = np.stack((inp[idx], inp[idx], inp[idx], inp[idx]), axis=0)
-                x = np.stack((inp[idx], inp[idx], inp[idx], inp[idx], inp[idx]), axis=0)
+                #x = np.stack((inp[idx], inp[idx], inp[idx], inp[idx], inp[idx]), axis=0)
+                x = np.tile(inp[idx], (5, 1))
                 x = np.expand_dims(x, axis=0)
 
                 _, class_idx = predict(model, x)
@@ -292,7 +294,7 @@ class AppState:
         self.labels = fix_labels
 
         labels_assignment = self.label_assignment(fix_labels)
-        fix_features, _ = load_features(self.fixations, cropsize=TARGET_CROP_SIZE, all_samples=False, normalized=False)
+        fix_features, _ = load_features(self.fixations, cropsize=TARGET_CROP_SIZE, all_samples=False, normalized=True)
 
         fix_features = torch.from_numpy(fix_features)
         self.umap.fit(fix_features, labels_assignment)
@@ -314,7 +316,7 @@ class AppState:
 
 
     def fixation_embedding(self, fixations):
-        sample_features, sample_lengths = load_features(fixations, cropsize=TARGET_CROP_SIZE, normalized=False)
+        sample_features, sample_lengths = load_features(fixations, cropsize=TARGET_CROP_SIZE, normalized=True)
         sample_features = torch.from_numpy(sample_features)
 
         embedding_2d = self.umap.transform(sample_features)
@@ -364,8 +366,11 @@ def overlay(path):
 
 @app.route("/thumbnails/sizes")
 def thumbnailSizes():
-    dirs = THUMBNAIL_DIR.glob('*')
-    return {'sizes': [d.stem for d in dirs]}
+    #dirs = THUMBNAIL_DIR.glob('*')
+    #return {'sizes': [d.stem for d in dirs]}
+
+    # For now we only allow one thumbnail size. In the future, this decision should be made by the client
+    return {'sizes': [TARGET_CROP_SIZE]}
 
 
 @app.route("/state/list")

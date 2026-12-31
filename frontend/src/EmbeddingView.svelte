@@ -605,6 +605,22 @@
         return arr.length-1;
     }
 
+    function circular_predicate_fix(cx, cy, radius, fid) {
+        const px = connections[fid].src_x;
+        const py = connections[fid].src_y;
+        const distance = Math.sqrt(Math.pow(px - cx, 2) + Math.pow(py - cy, 2));
+        return distance <= radius;
+    }
+
+    // TODO: The above methods expects fixation id, while this function expects sample index. 
+    // We should resolve this is inconsistency!!
+    function circular_predicate_samples(cx, cy, radius, idx) {
+        const px = all_connections[idx].dst_x;
+        const py = all_connections[idx].dst_y;
+        const distance = Math.sqrt(Math.pow(px - cx, 2) + Math.pow(py - cy, 2));
+        return distance <= radius;
+    }
+
     function handleMouseEvent(e) {
         if (!lenseActivated) {
             return;
@@ -622,15 +638,15 @@
 
         if (!lensMode && spatialIndexFix) {
             const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius).filter(idx => selectedFids.includes(fids[idx]) || !enableSelection);
-            const targetFids = withinFixIndices.map(idx => spatial_fids[idx]);
+            const targetFids = withinFixIndices.map(idx => spatial_fids[idx]).filter(fid => circular_predicate_fix(mx, my, circleRadius, fid));
 
             drawScatter(scatterContext, targetFids, false);
             drawLines(lineContext, targetFids, lineWidth, lineOpacity);
         }
 
         if (lensMode && spatialIndexSamples) {
-            const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
-            const withinSamplesIndices = spatialIndexSamples.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius)
+            const withinFixIndices = spatialIndexFix.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius).filter(idx => circular_predicate_fix(mx, my, circleRadius, spatial_fids[idx]))
+            const withinSamplesIndices = spatialIndexSamples.search(mx - circleRadius, my - circleRadius, mx + circleRadius, my + circleRadius).filter(idx => circular_predicate_samples(mx, my, circleRadius, idx))
 
             const originFixIndices = withinSamplesIndices.map(idx => find_index(index_ranges, idx));
             const originFixIndicesUn = [...new Set(originFixIndices)].filter(x => !withinFixIndices.includes(x));

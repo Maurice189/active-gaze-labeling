@@ -5,7 +5,7 @@ sns.set_theme(font_scale=1.25)
 from pathlib import Path
 from train import load_model
 
-PUBLIC_DIR = Path('C:\\Users\\kochme\\Projects\\active-gaze-labeling\\public\\\Kunstausstellung')
+PUBLIC_DIR = Path('D:\\Projects\\active-gaze-labeling\\public\\selection')
 CLASSIFIER_DIR = PUBLIC_DIR / 'classifiers'
 
 def load_classifier(path):
@@ -16,10 +16,9 @@ def load_classifier(path):
         return classifier_info['phase_stats']
 
 
-s1 = load_classifier('26_09_2023 - 11_57_13')
-s2 = load_classifier('26_09_2023 - 17_29_13')
-s3 = load_classifier('26_09_2023 - 17_42_19')
-s4 = load_classifier('26_09_2023 - 17_53_14')
+s1 = load_classifier('09_02_2024 - 11_23_41')
+s2 = load_classifier('09_02_2024 - 16_54_19')
+s3 = load_classifier('09_02_2024 - 18_45_13')
 
 train_acc = []
 val_acc = []
@@ -46,11 +45,13 @@ ax[0, 1].plot(s3['val']['acc'], '*-', label='Validation acc.', linewidth=2)
 ax[0, 1].set_xlabel('Epoch')
 ax[0, 1].set_ylabel('Loss')
 
+"""
 ax[1, 1].set_ylim(0.75, 1)
 ax[1, 1].plot(s4['train']['acc'], '*-', label='Training acc.', linewidth=2)
 ax[1, 1].plot(s4['val']['acc'], '*-', label='Validation acc.', linewidth=2)
 ax[1, 1].set_xlabel('Epoch')
 ax[1, 1].set_ylabel('Loss')
+"""
 
 #plt.legend()
 plt.show()

@@ -1165,11 +1165,11 @@ import {
                 <RangeSlider 
                   bind:values={numNeighbors} 
                   min={2}
-                  max={100}
+                  max={30}
                   range={false}
                   float={true}
                   step={1}
-                  pipstep={25}
+                  pipstep={4}
                   all={"label"}
                   pips 
                 />
