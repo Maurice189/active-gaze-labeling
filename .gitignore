@@ -137,3 +137,11 @@ Thumbs.db
 
 # Node
 node_modules/
+
+# Local scratch notebooks (not published)
+/notebooks/
+backend/notebooks/resampling.ipynb
+backend/notebooks/fix_pos.ipynb
+backend/notebooks/kernel_2d.ipynb
+backend/notebooks/scatter_2d.ipynb
+backend/Img2Vec/random_crop.ipynb
