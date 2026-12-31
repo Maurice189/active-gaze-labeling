@@ -2,9 +2,9 @@
 
 An interactive visual analytics tool for labeling fixations in mobile eye-tracking
 recordings. Gaze-centered image patches from each fixation are embedded with a
-pretrained ResNet-18 and projected with (supervised) UMAP. Users label fixations
-in the embedding view, train a classifier on those labels, and let it propose
-labels for the remaining fixations (active learning).
+pretrained ResNet-18 and projected with (supervised) UMAP. Fixations are labeled
+in the embedding view, a classifier is trained on those labels, and labels for
+the remaining fixations are proposed by the classifier (active learning).
 
 This is the implementation accompanying the paper
 [*Active Gaze Labeling: Visualization for Trust Building*](https://doi.org/10.1109/TVCG.2024.3392476)
